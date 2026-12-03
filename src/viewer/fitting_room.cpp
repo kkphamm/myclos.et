@@ -5,7 +5,7 @@
 #include "simulation/run.hpp"
 #include "ui/ui.hpp"
 #include <GLFW/glfw3.h>
-#include <OpenGL/gl3.h>
+#include "opengl.hpp"
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
 #include <imgui_impl_opengl3.h>

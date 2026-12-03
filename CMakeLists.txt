@@ -33,10 +33,13 @@ if(BUILD_TESTING)
   add_test(NAME layered_outfits COMMAND mycloset_fit_check --outfits)
 endif()
 
-option(BUILD_VIEWER "Build the macOS OpenGL fitting room" ON)
+option(BUILD_VIEWER "Build the OpenGL fitting room" ON)
 if(BUILD_VIEWER)
-  if(NOT APPLE)
-    message(FATAL_ERROR "The desktop viewer currently targets macOS. Use -DBUILD_VIEWER=OFF for the portable CPU benchmark.")
+  if(NOT APPLE AND NOT WIN32)
+    message(FATAL_ERROR "The desktop viewer currently targets macOS and Windows. Use -DBUILD_VIEWER=OFF for the portable CPU benchmark.")
+  endif()
+  if(WIN32)
+    enable_language(C)
   endif()
   include(FetchContent)
   set(GLFW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
@@ -52,7 +55,8 @@ if(BUILD_VIEWER)
     ${imgui_SOURCE_DIR}/imgui_widgets.cpp ${imgui_SOURCE_DIR}/imgui_tables.cpp
     ${imgui_SOURCE_DIR}/backends/imgui_impl_glfw.cpp ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp)
   target_include_directories(dear_imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends)
-  target_link_libraries(dear_imgui PUBLIC glfw "-framework OpenGL")
+  find_package(OpenGL REQUIRED)
+  target_link_libraries(dear_imgui PUBLIC glfw OpenGL::GL)
   add_executable(mycloset MACOSX_BUNDLE
     src/main.cpp
     src/viewer/fitting_room.cpp
@@ -66,5 +70,23 @@ if(BUILD_VIEWER)
   set_target_properties(mycloset PROPERTIES MACOSX_BUNDLE_BUNDLE_NAME "myclos.et"
     MACOSX_BUNDLE_GUI_IDENTIFIER "local.mycloset.fittingroom")
   target_compile_definitions(mycloset PRIVATE GL_SILENCE_DEPRECATION GLFW_INCLUDE_NONE)
-  target_link_libraries(mycloset PRIVATE cloth dear_imgui "-framework CoreGraphics" "-framework ImageIO" "-framework CoreFoundation")
+  target_link_libraries(mycloset PRIVATE cloth dear_imgui)
+  if(APPLE)
+    target_link_libraries(mycloset PRIVATE "-framework CoreGraphics" "-framework ImageIO" "-framework CoreFoundation")
+  elseif(WIN32)
+    FetchContent_Declare(glew
+      URL https://github.com/nigels-com/glew/releases/download/glew-2.3.1/glew-2.3.1.tgz
+      URL_HASH SHA512=cb4caecf32ec0f180c2691dc7769ffc99571c64f259a2663a2b80e788f1c2fd5362c59e0caaeefed6fb78a4070366d244666a657358049b09071b59fae2377e0)
+    FetchContent_Declare(stb
+      URL https://codeload.github.com/nothings/stb/tar.gz/f75e8d1cad7d90d72ef7a4661f1b994ef78b4e31
+      URL_HASH SHA512=4a733aefb816a366c999663e3d482144616721b26c321ee5dd0dce611a34050b6aef97d46bd2c4f8a9631d83b097491a7ce88607fd9493d880aaa94567a68cce)
+    FetchContent_MakeAvailable(glew stb)
+    add_library(mycloset_glew STATIC ${glew_SOURCE_DIR}/src/glew.c)
+    target_include_directories(mycloset_glew SYSTEM PUBLIC ${glew_SOURCE_DIR}/include)
+    target_compile_definitions(mycloset_glew PUBLIC GLEW_STATIC GLEW_NO_GLU)
+    target_link_libraries(mycloset_glew PUBLIC OpenGL::GL)
+    target_include_directories(mycloset SYSTEM PRIVATE ${stb_SOURCE_DIR})
+    target_compile_definitions(mycloset PRIVATE NOMINMAX WIN32_LEAN_AND_MEAN)
+    target_link_libraries(mycloset PRIVATE mycloset_glew)
+  endif()
 endif()

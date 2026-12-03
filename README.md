@@ -2,11 +2,13 @@
 
 An interactive 3D virtual try-on project for exploring how clothing sizes drape on adjustable body shapes. This repository contains the [proposal website](index.html) and the native app for the **UC Berkeley CS184 Fall 2026 Final Project**.
 
-A native macOS fitting room built with C++17, OpenGL, GLFW, and Dear ImGui. Combine any of six tops with two skirts or three pairs of pants, or try a piece on its own. Compare S/M/L on either adjustable fitting model and view the finished-garment chart in inches or centimeters. [Size charts and product sources](CATALOG.md)
+A native fitting room built with C++17, OpenGL, GLFW, and Dear ImGui. Combine any of six tops with two skirts or three pairs of pants, or try a piece on its own. Compare S/M/L on either adjustable fitting model and view the finished-garment chart in inches or centimeters. [Size charts and product sources](CATALOG.md)
 
 ![Trying on the Random Ribbed Tank Top](evidence/try-on.png)
 
 ## Build and launch
+
+### macOS
 
 Install CMake 3.24 or newer and the Xcode Command Line Tools. The first configure downloads the pinned GLFW 3.4 and Dear ImGui 1.91.9b source archives and verifies their SHA-256 hashes. Subsequent builds use the local copies.
 
@@ -15,6 +17,20 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build --parallel
 open build/mycloset.app
 ```
+
+### Windows
+
+Use Visual Studio 2022 with the Desktop development with C++ workload, CMake 3.24 or newer, and a graphics driver that supports OpenGL 3.3. The first configure also fetches the pinned GLEW and stb archives.
+
+```powershell
+cmake -S . -B build -G "Visual Studio 17 2022" -A x64
+cmake --build build --config Release --parallel
+.\build\Release\mycloset.exe
+```
+
+Run the simulation checks with `ctest --test-dir build -C Release --output-on-failure`. To verify rendering and PNG capture, run `.\build\Release\mycloset.exe --capture build/windows-capture`.
+
+Use `--slider-report DIRECTORY` to render both ends of all five body sliders on both fitting figures. Each case includes front and side views at a fixed camera scale.
 
 ## Source layout
 
@@ -74,7 +90,7 @@ The report includes the high-point shoulder to hem tape on the rest pattern and 
 
 - Set the tank strap widths and neckline depths, the AIRism hem rise, and the Mermaid flare and gathers in [`draftPanels`](src/simulation/pattern.cpp). The Mermaid skirt widens below the hip.
 - Set sleeve ease and jogger rise, taper, and cuff gathers in [`limb_patterns.cpp`](src/simulation/limb_patterns.cpp).
-- Set lateral stretch and waistband strain limits in the spring setup in [`pattern.cpp`](src/simulation/pattern.cpp). Set damping and shoulder support release in [`cloth.cpp`](src/simulation/cloth.cpp).
+- Set lateral stretch and waistband strain limits in the spring setup in [`pattern.cpp`](src/simulation/pattern.cpp). Set damping and shoulder seating in [`cloth.cpp`](src/simulation/cloth.cpp).
 - Keep the rest measurements in the [UNIQLO catalog](CATALOG.md). Fitting the waistband changes the worn circumference at the measured waist.
 
 The CPU runner can also be built independently.
@@ -88,7 +104,7 @@ build-headless/mycloset_bench build-headless/benchmark.csv
 
 ## What runs
 
-- Both fitting figures stand in a symmetrical A-pose with level shoulders and hips. The viewer renders the full HM08 body and the solver builds its collision field from a lower-resolution proxy. It fits the side panels into the space between the arm and torso and seats the straps on the shoulders. Body and cloth cast shadows on one another as the figure rotates. Measurement edits carry the cloth and its velocity onto the changed body. [Fitting models](assets/AVATAR.md)
+- Both fitting figures keep their authored Blender Studio A-pose. The viewer and cloth solver use the same adjustable skin surface, including the shoulders that support the straps. Body and cloth cast shadows on one another as the figure rotates. Measurement edits carry the cloth and its velocity onto the changed body. [Fitting models](assets/AVATAR.md)
 - Two garment panels share side-seam particles. The tank openings, strap widths and hem curves follow the individual styles. The bust ring measures twice the published flat chest width. Skirts use the published waist, hip and length. The T-shirts have sleeves sewn into both armholes. Dropped shoulders consume part of the published center-back-to-cuff length. Top lengths follow the fabric surface from back collar to hem. Trousers split at a shared crotch and each inside leg seam uses the published inseam. The straight ankle trousers have a pressed leg crease, the wide trousers carry more width through the knee, and the joggers gather above their cuffs. Tests check all 33 patterns against the product charts.
 - The CPU solver advances at 120 Hz. Hooke springs apply structural, shear, and bending forces to equal-mass particles. Damped Verlet integration is followed by five strain-limiting and body-contact passes. Tension-only constraints carry the fabric’s weight to its supports. The solver resolves contact at garment vertices, along edges, and at triangle centers. Friction damps fabric sliding on the mannequin. A spatial hash handles particle self-contact. Wind pressure depends on triangle orientation and varies with deterministic time-based gusts.
 - The heatmap averages positive relative elongation on incident surface edges. It represents simulated strain. Point-contact approximations and attachment choices affect the readings, especially near straps and waistbands. Large deformations can still produce triangle intersections.
@@ -111,6 +127,6 @@ The outfit check exercises all 30 top–bottom combinations on both figures with
 
 ## Starting point
 
-This AI-assisted prototype is the reproducible starting point for the CS184 project. The fitted avatars use MakeHuman core geometry. [Avatar asset credits](assets/AVATAR.md) The garment patterns, solver, application, and benchmark are prototype implementations. Product names, colors, and published dimensions are documented in the catalog. The application uses GLFW for the window and input and Dear ImGui for the controls. HW4 provided the conceptual background for cloth simulation. The team's work can build on this baseline through independent geometry and collision implementations, controlled comparisons, and interpretation of measured results.
+This AI-assisted prototype is the reproducible starting point for the CS184 project. The garment patterns, solver, application, and benchmark are prototype implementations. Product names, colors, and published dimensions are documented in the catalog. The application uses GLFW for the window and input and Dear ImGui for the controls. HW4 provided the conceptual background for cloth simulation. The team's work can build on this baseline through independent geometry and collision implementations, controlled comparisons, and interpretation of measured results.
 
 [CS184 project requirements](https://cs184.eecs.berkeley.edu/fa26/project/) · [Course cloth material](https://cs184.eecs.berkeley.edu/fa26/hw/hw4/) · [GLFW](https://www.glfw.org/) · [Dear ImGui](https://github.com/ocornut/imgui)

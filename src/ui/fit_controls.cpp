@@ -190,11 +190,11 @@ void inspector(Ui& ui,float x,float width,float height) {
     // The body stays in whole centimetres; inches only change the readout.
     const float unit=ui.inches?2.54f:1.f;
     const char* length=ui.inches?"%.1f in":"%.0f cm";
-    slider("Height",ui.body.height,150,190,length,true,unit);
-    slider("Chest",ui.body.chest,78,112,length,true,unit);
-    slider("Waist",ui.body.waist,62,100,length,true,unit);
-    slider("Hips",ui.body.hips,82,120,length,true,unit);
-    slider("Shoulder width",ui.body.shoulder,34,50,length,true,unit);
+    slider("Height",ui.body.height,minimumBody.height,maximumBody.height,length,true,unit);
+    slider("Chest",ui.body.chest,minimumBody.chest,maximumBody.chest,length,true,unit);
+    slider("Waist",ui.body.waist,minimumBody.waist,maximumBody.waist,length,true,unit);
+    slider("Hips",ui.body.hips,minimumBody.hips,maximumBody.hips,length,true,unit);
+    slider("Shoulder width",ui.body.shoulder,minimumBody.shoulder,maximumBody.shoulder,length,true,unit);
     if(!ui.store) {
         rule();
         section("Simulation");

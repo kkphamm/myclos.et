@@ -3,6 +3,7 @@
 #include "cloth_math.hpp"
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <string_view>
 
@@ -70,14 +71,24 @@ void Simulation::updateAnchors() {
         } else {
             if(design.tee()) p.x*=body.shoulder/40.f;
             else p.x+=std::copysign(1.f,p.x)*.002f*(body.shoulder-40.f);
-            p.y=contact.shoulderHeight(p.x,p.z,.0089f*body.height,.0082f*body.height)+clearance;
+            const float upper=.0089f*body.height;
+            const float absent=std::numeric_limits<float>::quiet_NaN();
+            float seat=contact.shoulderHeight(p.x,p.z,upper,absent);
+            if(!design.tee()) {
+                for(int step=0;step<8 && !std::isfinite(seat);++step) {
+                    p.x*=.96f;
+                    p.z*=.85f;
+                    seat=contact.shoulderHeight(p.x,p.z,upper,absent);
+                }
+            }
+            p.y=(std::isfinite(seat)?seat:.0082f*body.height)+clearance;
         }
         cloth.positions[i]=previous[i]=p;
     }
 }
 
 void Simulation::selfContact() {
-    constexpr float spacing=.006f;
+    static constexpr float spacing=.006f;
     auto cell=[](float x){return int(std::floor(x/spacing));};
     auto bucket=[](int x,int y,int z){return (uint32_t(x)*73856093u ^ uint32_t(y)*19349663u ^ uint32_t(z)*83492791u)&4095u;};
     std::fill(gridHeads.begin(),gridHeads.end(),-1);
@@ -107,9 +118,6 @@ void Simulation::step(float dt,float wind,float direction) {
         return;
     }
     auto& p=cloth.positions;
-    constexpr double supportRelease=.65;
-    if(elapsed<supportRelease && elapsed+dt>=supportRelease)
-        for(int i:temporarySupports) anchored[i]=0;
     std::fill(forces.begin(),forces.end(),Vec3{0,-9.81f,0});
     // Hooke acceleration for equal particle masses; k/m is 2100 s^-2 times each spring weight.
     for(const auto& s:springs) {

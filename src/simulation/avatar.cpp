@@ -3,168 +3,159 @@
 #include "measurements.hpp"
 #include <algorithm>
 #include <cstdint>
+#include <iterator>
 
 namespace closet {
 namespace {
-// Packed positions are in tenths of a millimeter. The two forms share one closed surface.
+struct Position { std::int16_t x,y,z; };
 struct Sample {
     std::int16_t x,y,z;
     std::uint8_t arm,leg;
 };
 constexpr Sample female[]={
-#include "../../assets/female-vertices.inc"
+#include "../../assets/studio-female-vertices.inc"
 };
 constexpr Sample male[]={
-#include "../../assets/male-vertices.inc"
+#include "../../assets/studio-male-vertices.inc"
 };
-constexpr std::array<int,3> anatomy[]={
-#include "../../assets/body-triangles.inc"
+constexpr std::array<int,3> femaleFaces[]={
+#include "../../assets/studio-female-triangles.inc"
 };
-struct Offset { std::int16_t x,y,z; };
-using MacroTargets=Offset[8];
-constexpr MacroTargets femaleMacros[]={
-#include "../../assets/female-hm08-macros.inc"
+constexpr std::array<int,3> maleFaces[]={
+#include "../../assets/studio-male-triangles.inc"
 };
-constexpr MacroTargets maleMacros[]={
-#include "../../assets/male-hm08-macros.inc"
+constexpr Position femaleEyes[]={
+#include "../../assets/studio-female-eyes.inc"
 };
-struct DisplayOffset {
-    std::uint16_t anchor,partner;
-    std::uint8_t blend;
-    std::int16_t x,y,z;
+constexpr Position maleEyes[]={
+#include "../../assets/studio-male-eyes.inc"
 };
-constexpr DisplayOffset femaleDisplay[]={
-#include "../../assets/female-display-offsets.inc"
+constexpr std::array<int,3> femaleEyeFaces[]={
+#include "../../assets/studio-female-eye-triangles.inc"
 };
-constexpr DisplayOffset maleDisplay[]={
-#include "../../assets/male-display-offsets.inc"
+constexpr std::array<int,3> maleEyeFaces[]={
+#include "../../assets/studio-male-eye-triangles.inc"
 };
-constexpr std::array<int,3> displayFaces[]={
-#include "../../assets/hm08-display-triangles.inc"
-};
-constexpr int proxyMap[]={
-#include "../../assets/hm08-proxy-map.inc"
-};
-constexpr std::array<int,3> proxyFaces[]={
-#include "../../assets/hm08-proxy-triangles.inc"
-};
-static_assert(std::size(female)==std::size(male) && std::size(female)==std::size(proxyMap));
-static_assert(std::size(femaleDisplay)==std::size(maleDisplay));
+constexpr float packedUnit=.0001f;
+constexpr float authoredHeight=1.70f;
 
-AvatarRest unpack(const Sample (&samples)[std::size(female)]) {
+// Monotone Hermite interpolation gives adjacent tape sections a shared slope.
+struct GirthProfile {
+    std::array<float,5> level, scale, slope{};
+
+    GirthProfile(float chestLevel,float hip,float waist,float chest)
+        : level{.27f,hipTapeLevel,waistTapeLevel,chestLevel,shoulderTapeLevel},
+          scale{1.f,hip,waist,chest,1.f} {
+        for(size_t i=1;i+1<level.size();++i) {
+            const float lower=level[i]-level[i-1],upper=level[i+1]-level[i];
+            const float a=(scale[i]-scale[i-1])/lower,b=(scale[i+1]-scale[i])/upper;
+            if(a*b>0) {
+                const float wa=2*upper+lower,wb=upper+2*lower;
+                slope[i]=(wa+wb)/(wa/a+wb/b);
+            }
+        }
+    }
+
+    float at(float h) const {
+        if(h<=level.front() || h>=level.back()) return 1.f;
+        const size_t i=std::upper_bound(level.begin(),level.end(),h)-level.begin()-1;
+        const float range=level[i+1]-level[i],t=(h-level[i])/range;
+        const float s=1-t;
+        return s*s*((1+2*t)*scale[i]+t*range*slope[i])
+               +t*t*((3-2*t)*scale[i+1]-s*range*slope[i+1]);
+    }
+};
+
+template <size_t vertices, size_t faces>
+AvatarRest unpack(const Sample (&samples)[vertices], const std::array<int,3> (&triangles)[faces]) {
     AvatarRest rest;
-    rest.mesh.positions.reserve(std::size(samples));
-    rest.limbWeights.reserve(std::size(samples));
+    rest.mesh.positions.reserve(vertices);
+    rest.limbWeights.reserve(vertices);
     for(auto v:samples) {
-        rest.mesh.positions.push_back({v.x*.0001f,v.y*.0001f,v.z*.0001f});
+        rest.mesh.positions.push_back({v.x*packedUnit,v.y*packedUnit,v.z*packedUnit});
         rest.limbWeights.push_back({v.arm/255.f,v.leg/255.f});
     }
-    rest.mesh.triangles.assign(std::begin(anatomy),std::end(anatomy));
+    rest.mesh.triangles.assign(std::begin(triangles),std::end(triangles));
     return rest;
 }
 }
 
+float fittedHeightAt(float y,float sourceHeight,float targetHeight) {
+    const float h=y/sourceHeight;
+    const float head=cloth_math::smoothBetween(.835f,.90f,h);
+    return y+(targetHeight-sourceHeight)*cloth_math::blend(h,1.f,head);
+}
+
 const AvatarRest& avatarRest(bool masculine) {
-    if(masculine){static const auto model=unpack(male); return model;}
-    static const auto model=unpack(female); return model;
+    if(masculine){static const auto model=unpack(male,maleFaces); return model;}
+    static const auto model=unpack(female,femaleFaces);
+    return model;
 }
 
 Mesh bodyMesh(Body body,bool masculine) {
     using namespace cloth_math;
     const auto& rest=avatarRest(masculine);
+    static const auto femaleMeasurements=measureBody(avatarRest(false).mesh,false);
+    static const auto maleMeasurements=measureBody(avatarRest(true).mesh,true);
+    const auto& source=masculine?maleMeasurements:femaleMeasurements;
+    const float stature=body.height/(100*(source.crown-source.sole));
+    float hips=body.hips/source.hips.cm;
+    float waist=body.waist/source.waist.cm;
+    float chest=body.chest/source.chest.cm;
+    float shoulder=(body.shoulder-source.shoulderWidthCm)*.005f;
     Mesh mesh=rest.mesh;
-    const auto& targets=masculine?maleMacros:femaleMacros;
-    const Body reference=masculine?masculinePresets[0]:presets[0];
-    const float stature=body.height/reference.height;
-    const float waist=body.waist/reference.waist/stature;
-    const float chest=body.chest/reference.chest/stature;
-    const std::array<float,4> macro={
-        (body.height-170.f)/36.f,
-        .9f*(waist-1.f),
-        .7f*(chest-waist),
-        .9f*(body.shoulder/reference.shoulder-body.hips/reference.hips)
-    };
-    for(size_t i=0;i<mesh.positions.size();++i) {
-        for(size_t m=0;m<macro.size();++m) {
-            const auto target=targets[i][2*m+(macro[m]>0)];
-            const float amount=.0001f*std::min(1.f,std::abs(macro[m]));
-            mesh.positions[i]=mesh.positions[i]+Vec3{target.x*amount,target.y*amount,target.z*amount};
-        }
-    }
-    auto bounds=std::minmax_element(mesh.positions.begin(),mesh.positions.end(),[](Vec3 a,Vec3 b){return a.y<b.y;});
-    const float sole=bounds.first->y,crown=bounds.second->y,height=body.height*.01f;
-    float crotch=crown;
-    for(Vec3 p:mesh.positions) if(p.x==0 && p.y>sole+.30f*(crown-sole)) crotch=std::min(crotch,p.y);
-    const std::array<float,5> source={sole,crotch,mesh.positions[shoulderVertex].y,mesh.positions[chinVertex].y,crown};
-    const std::array<float,5> landmark={0,.47f,.818f,1-1.f/7.5f,1};
-    for(auto& p:mesh.positions) {
-        auto end=std::lower_bound(source.begin()+1,source.end()-1,p.y);
-        size_t i=end-source.begin();
-        p.y=height*blend(landmark[i-1],landmark[i],(p.y-source[i-1])/(source[i]-source[i-1]));
-    }
     for(int iteration=0;iteration<8;++iteration) {
-        auto m=measureBody(mesh,masculine);
-        if(std::abs(m.chest.cm-body.chest)<=.20f && std::abs(m.waist.cm-body.waist)<=.20f &&
-           std::abs(m.hips.cm-body.hips)<=.20f && std::abs(m.shoulderWidthCm-body.shoulder)<=.20f) break;
-        // A horizontal tape is linear in local girth scale, so its measured ratio gives a secant update.
-        const float hips=body.hips/m.hips.cm,waistRatio=body.waist/m.waist.cm,chestRatio=body.chest/m.chest.cm;
-        const float shoulders=body.shoulder/m.shoulderWidthCm;
-        const float shoulderShift=.005f*(body.shoulder-m.shoulderWidthCm);
+        const GirthProfile width(chestTapeLevel(masculine),hips,std::pow(waist,.87f),std::pow(chest,1.08f));
+        const GirthProfile depth(chestTapeLevel(masculine),hips,std::pow(waist,1.13f),std::pow(chest,.92f));
         for(size_t i=0;i<mesh.positions.size();++i) {
-            Vec3& p=mesh.positions[i];
-            const float y=p.y/height,arm=rest.limbWeights[i][0];
-            float girth=blend(1.f,hips,smoothBetween(.29f,.48f,y));
-            girth=blend(girth,waistRatio,smoothBetween(.555f,.593f,y));
-            girth=blend(girth,chestRatio,smoothBetween(.645f,.681f,y));
-            const float shoulderBand=smoothBetween(.751f,.800f,y);
-            const float neck=smoothBetween(.825f,.863f,y);
-            const float width=blend(blend(girth,shoulders,shoulderBand),1.f,neck);
-            const float depth=blend(girth,1.f,std::max(shoulderBand,neck));
-            const float freeArm=smoothBetween(.30f,.95f,arm)*(1-shoulderBand);
-            p.x=blend(p.x*width,p.x+float((p.x>0)-(p.x<0))*shoulderShift,freeArm);
-            p.z*=blend(depth,1.f,freeArm);
+            Vec3 p=rest.mesh.positions[i];
+            const float restHeight=p.y;
+            p.y=fittedHeightAt(restHeight,source.crown-source.sole,body.height*.01f);
+            const float h=restHeight/(source.crown-source.sole);
+            const float arm=rest.limbWeights[i][0];
+            const float collar=smoothBetween(.716f,shoulderTapeLevel,h)*(1-smoothBetween(.833f,.898f,h));
+            const float upper=collar*smoothBetween(.027f,.197f,std::abs(p.x));
+            p.x=p.x*blend(width.at(h),1.f,arm)+std::copysign(1.f,p.x)*shoulder*blend(upper,1.f,arm);
+            p.z*=blend(depth.at(h),1.f,arm);
+            if(!masculine) {
+                // Move the whole hand, blending the shortening into the forearm above the wrist.
+                const float forearm=arm*(1-smoothBetween(.90f,1.14f,restHeight));
+                p.x-=std::copysign(.010f*forearm,p.x);
+                p.y+=.022f*stature*forearm;
+                p.z-=.004f*forearm;
+            }
+            mesh.positions[i]=p;
         }
+        const auto fitted=measureBody(mesh,masculine);
+        if(std::abs(fitted.chest.cm-body.chest)<.15f && std::abs(fitted.waist.cm-body.waist)<.15f &&
+           std::abs(fitted.hips.cm-body.hips)<.15f && std::abs(fitted.shoulderWidthCm-body.shoulder)<.15f) break;
+        hips*=body.hips/fitted.hips.cm;
+        waist*=body.waist/fitted.waist.cm;
+        chest*=body.chest/fitted.chest.cm;
+        shoulder+=(body.shoulder-fitted.shoulderWidthCm)*.005f;
     }
     return mesh;
 }
 
-Mesh displayBodyMesh(const Mesh& mesh,bool masculine,float heightCm) {
-    using namespace cloth_math;
-    const auto& offsets=masculine?maleDisplay:femaleDisplay;
-    const float stature=heightCm/170.f;
-    Mesh display;
-    display.positions.reserve(std::size(offsets));
-    for(auto d:offsets) {
-        const Vec3 a=mesh.positions[d.anchor],b=mesh.positions[d.partner];
-        Vec3 p=a+(b-a)*(d.blend/255.f)+Vec3{.0001f*d.x,.0001f*d.y*stature,.0001f*d.z};
-        if(p.y<0) p.y=0;
-        display.positions.push_back(p);
-    }
-    display.triangles.assign(std::begin(displayFaces),std::end(displayFaces));
+Mesh displayBodyMesh(const Mesh& skin,bool masculine,float heightCm) {
+    const auto* eyes=masculine?maleEyes:femaleEyes;
+    const size_t eyeCount=masculine?std::size(maleEyes):std::size(femaleEyes);
+    const auto* faces=masculine?maleEyeFaces:femaleEyeFaces;
+    const size_t faceCount=masculine?std::size(maleEyeFaces):std::size(femaleEyeFaces);
+    Mesh display=skin;
+    const int offset=int(display.positions.size());
+    display.positions.reserve(display.positions.size()+eyeCount);
+    display.triangles.reserve(display.triangles.size()+faceCount);
+    for(size_t i=0;i<eyeCount;++i)
+        display.positions.push_back({eyes[i].x*packedUnit,
+                                     fittedHeightAt(eyes[i].y*packedUnit,authoredHeight,heightCm*.01f),
+                                     eyes[i].z*packedUnit});
+    for(size_t i=0;i<faceCount;++i) display.triangles.push_back({faces[i][0]+offset,faces[i][1]+offset,faces[i][2]+offset});
     return display;
 }
 
-BodyContact fittingContact(const Mesh& mesh,bool masculine) {
-    using namespace cloth_math;
-    constexpr int count=1+*std::max_element(std::begin(proxyMap),std::end(proxyMap));
-    const auto& weights=avatarRest(masculine).limbWeights;
-    Mesh proxy;
-    proxy.positions.resize(count);
-    proxy.triangles.assign(std::begin(proxyFaces),std::end(proxyFaces));
-    std::vector<std::array<float,2>> limbWeights(count);
-    std::vector<int> samples(count);
-    for(size_t i=0;i<mesh.positions.size();++i) {
-        const int j=proxyMap[i];
-        proxy.positions[j]=proxy.positions[j]+mesh.positions[i];
-        limbWeights[j][0]+=weights[i][0];
-        limbWeights[j][1]+=weights[i][1];
-        ++samples[j];
-    }
-    for(int i=0;i<count;++i) {
-        const float inv=1.f/samples[i];
-        proxy.positions[i]=proxy.positions[i]*inv;
-        for(float& w:limbWeights[i]) w*=inv;
-    }
-    return BodyContact(proxy,&limbWeights,&mesh,measureBody(mesh,masculine).waist.y);
+BodyContact fittingContact(const Mesh& skin,bool masculine) {
+    const auto measured=measureBody(skin,masculine);
+    return BodyContact(skin,&avatarRest(masculine).limbWeights,&skin,measured.waist.y);
 }
 } // namespace closet

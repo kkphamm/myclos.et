@@ -13,7 +13,7 @@ void layerOutfit(Simulation& top,Simulation& bottom) {
     // A top panel bridges the bottom garment's fine folds. The support under its footprint
     // must include nearby crests, even when its own vertices fall between them.
     constexpr float footprint=.036f, falloff=.050f;
-    constexpr int sectors=32;
+    static constexpr int sectors=32;
     auto sector=[](Vec3 p){
         return int((std::atan2(p.z,p.x)+pi)*(sectors/(2*pi)))%sectors;
     };

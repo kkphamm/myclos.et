@@ -4,9 +4,15 @@
 #include "simulation/measurements.hpp"
 #include "simulation/run.hpp"
 #include "ui/ui.hpp"
-#include <OpenGL/gl3.h>
+#include "opengl.hpp"
+#ifdef _WIN32
+#define STBIW_WINDOWS_UTF8
+#define STB_IMAGE_WRITE_IMPLEMENTATION
+#include <stb_image_write.h>
+#else
 #include <CoreGraphics/CoreGraphics.h>
 #include <ImageIO/ImageIO.h>
+#endif
 #include <algorithm>
 #include <iostream>
 #include <iomanip>
@@ -29,6 +35,11 @@ void saveFrame(const std::filesystem::path& file,int w,int h,GLuint framebuffer=
     const size_t stride=size_t(w)*4;
     for(int y=0;y<h/2;++y)
         std::swap_ranges(pixels.data()+stride*y,pixels.data()+stride*(y+1),pixels.data()+stride*(h-1-y));
+#ifdef _WIN32
+    const auto path=file.u8string();
+    for(size_t alpha=3;alpha<pixels.size();alpha+=4) pixels[alpha]=255;
+    const bool ok=stbi_write_png(path.c_str(),w,h,4,pixels.data(),static_cast<int>(stride))!=0;
+#else
     CGColorSpaceRef space=CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
     CGDataProviderRef provider=CGDataProviderCreateWithData(nullptr,pixels.data(),pixels.size(),nullptr);
     CGImageRef image=CGImageCreate(w,h,8,32,stride,space,kCGImageAlphaNoneSkipLast,
@@ -43,6 +54,7 @@ void saveFrame(const std::filesystem::path& file,int w,int h,GLuint framebuffer=
     if(url) CFRelease(url);
     if(image) CGImageRelease(image);
     CGDataProviderRelease(provider); CGColorSpaceRelease(space);
+#endif
     if(!ok) throw std::runtime_error("Could not write "+path);
 }
 
@@ -163,7 +175,6 @@ void captureFitReport(const std::filesystem::path& directory,bool heroes) {
         const auto display=displayBodyMesh(avatar,male,body.height);
         const auto form=measureBody(avatar,male);
         const auto contact=fittingContact(avatar,male);
-        const BodyContact surface(avatar,&avatarRest(male).limbWeights);
         Simulation top(body,topItem,medium,male,contact);
         std::optional<Simulation> bottom;
         if(bottomItem>=0) bottom.emplace(body,bottomItem,medium,male,contact);
@@ -194,14 +205,44 @@ void captureFitReport(const std::filesystem::path& directory,bool heroes) {
         if(!finiteState(top) || (bottom && !finiteState(*bottom)))
             throw std::runtime_error("Invalid fit report simulation");
         const auto stem=std::string(male?"masculine-":"feminine-")+presetsNames[preset]+'-'+outfit;
-        reportCloth(top,avatar,form,surface,presetsNames[preset],outfit,steps,settled);
-        if(bottom) reportCloth(*bottom,avatar,form,surface,presetsNames[preset],outfit,steps,settled);
+        reportCloth(top,avatar,form,contact,presetsNames[preset],outfit,steps,settled);
+        if(bottom) reportCloth(*bottom,avatar,form,contact,presetsNames[preset],outfit,steps,settled);
         for(int view=0;view<3;++view) {
             renderer.draw(target,width,height,display,body.height,&top,bottom?&*bottom:nullptr,
                           {view*cloth_math::pi*.5f,0,1},false);
             saveFrame(directory/(stem+'-'+views[view]+".png"),width,height,target.framebuffer);
         }
         std::cout.flush();
+    }
+    renderer.release(target);
+}
+void captureSliderReport(const std::filesystem::path& directory) {
+    struct Slider { const char* name; float Body::* member; };
+    constexpr Slider fields[]={{"height",&Body::height},{"chest",&Body::chest},{"waist",&Body::waist},
+                               {"hips",&Body::hips},{"shoulders",&Body::shoulder}};
+    constexpr int width=480,height=720;
+    std::filesystem::create_directories(directory);
+    Renderer renderer;
+    Target target;
+    for(bool male:{false,true}) for(const auto& field:fields) for(bool maximum:{false,true}) {
+        Body body=(male?masculinePresets:presets)[0];
+        body.*field.member=(maximum?maximumBody:minimumBody).*field.member;
+        const auto skin=bodyMesh(body,male);
+        const auto display=displayBodyMesh(skin,male,body.height);
+        const auto contact=fittingContact(skin,male);
+        Simulation top(body,male?6:0,1,male,contact), bottom(body,male?8:2,1,male,contact);
+        layerOutfit(top,bottom);
+        for(int i=0;i<240;++i) {
+            top.step(stepDt);
+            bottom.step(stepDt);
+            layerOutfit(top,bottom);
+        }
+        if(!finiteState(top) || !finiteState(bottom)) throw std::runtime_error("Invalid slider report drape");
+        const auto stem=std::string(male?"masculine-":"feminine-")+field.name+(maximum?"-max":"-min");
+        renderer.draw(target,width,height,display,body.height,&top,&bottom,{.16f,0,1},false);
+        saveFrame(directory/(stem+"-front.png"),width,height,target.framebuffer);
+        renderer.draw(target,width,height,display,body.height,&top,&bottom,{1.29f,0,1},false);
+        saveFrame(directory/(stem+"-side.png"),width,height,target.framebuffer);
     }
     renderer.release(target);
 }

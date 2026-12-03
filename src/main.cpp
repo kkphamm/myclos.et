@@ -1,5 +1,6 @@
 #include "viewer/fitting_room.hpp"
 #include "viewer/capture.hpp"
+#include "viewer/opengl.hpp"
 #include "ui/ui.hpp"
 #include <GLFW/glfw3.h>
 #include <imgui.h>
@@ -14,12 +15,15 @@ int main(int argc,char** argv) {
     std::filesystem::path captures;
     const bool heroes=argc==3 && std::string(argv[1])=="--hero-report";
     const bool fitReport=heroes || (argc==3 && std::string(argv[1])=="--fit-report");
-    if(fitReport || (argc==3 && std::string(argv[1])=="--capture")) captures=argv[2];
+    const bool sliderReport=argc==3 && std::string(argv[1])=="--slider-report";
+    if(fitReport || sliderReport || (argc==3 && std::string(argv[1])=="--capture")) captures=argv[2];
     else if(argc>1 && std::string(argv[1]).rfind("-psn_",0)!=0){
-        std::cerr<<"Usage: mycloset [--capture DIRECTORY | --hero-report DIRECTORY | --fit-report DIRECTORY]\n";return 2;
+        std::cerr<<"Usage: mycloset [--capture DIRECTORY | --hero-report DIRECTORY | --fit-report DIRECTORY | --slider-report DIRECTORY]\n";return 2;
     }
     glfwSetErrorCallback([](int,const char* error){std::cerr<<error<<'\n';});
+#ifdef __APPLE__
     if(!captures.empty()) glfwInitHint(GLFW_COCOA_MENUBAR,GLFW_FALSE);
+#endif
     if(!glfwInit()) return 1;
     if(!captures.empty()) glfwWindowHint(GLFW_VISIBLE,GLFW_FALSE);
     glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR,3);glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR,3);
@@ -29,6 +33,14 @@ int main(int argc,char** argv) {
     if(!window){glfwTerminate();return 1;}
     glfwSetWindowSizeLimits(window,1000,660,GLFW_DONT_CARE,GLFW_DONT_CARE);
     glfwMakeContextCurrent(window);glfwSwapInterval(1);
+#ifdef _WIN32
+    glewExperimental=GL_TRUE;
+    const GLenum loaderStatus=glewInit();
+    if(loaderStatus!=GLEW_OK){
+        std::cerr<<"OpenGL initialization failed: "<<glewGetErrorString(loaderStatus)<<'\n';
+        glfwDestroyWindow(window);glfwTerminate();return 1;
+    }
+#endif
     IMGUI_CHECKVERSION();ImGui::CreateContext();
     ImGui::GetIO().ConfigFlags|=ImGuiConfigFlags_NavEnableKeyboard;
     ImGui::GetIO().IniFilename=nullptr;
@@ -38,6 +50,7 @@ int main(int argc,char** argv) {
     int status=0;
     try{
         if(fitReport) closet::captureFitReport(captures,heroes);
+        else if(sliderReport) closet::captureSliderReport(captures);
         else closet::runFittingRoom(window,captures);
     }
     catch(const std::exception& e){std::cerr<<"myclos.et: "<<e.what()<<'\n';status=1;}

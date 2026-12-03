@@ -129,7 +129,7 @@ void Simulation::draftPanels() {
     const Item& design=items[item];
     const auto& dims=design.sizes[size];
     const float lengthM=.01f*dims.lengthCm;
-    constexpr int bustRow=measureRow, hipRow=measureRow;
+    static constexpr int bustRow=measureRow, hipRow=measureRow;
     const bool tee=design.tee(), oversized=design.cut==Cut::OversizedTee;
     const float bustHeight=oversized || (design.mens && design.cut==Cut::Tank) ? .661f : .682f;
     constexpr float waistHeight=.610f;
@@ -333,10 +333,7 @@ void Simulation::draftPanels() {
                     bridge[j][k]=int(cloth.positions.size()); cloth.positions.push_back(p);
                     if(tee && j==across/2 && std::abs(p.x)<.165f) anchorIndices.push_back(bridge[j][k]);
                 }
-                if(!tee) {
-                    anchorIndices.push_back(bridge[j][k]);
-                    if(j%2==1) temporarySupports.push_back(bridge[j][k]);
-                }
+                if(!tee) anchorIndices.push_back(bridge[j][k]);
             }
             for(int j=0;j<across;++j) for(int k=0;k+1<columns;++k)
                 addQuad(bridge[j][k],bridge[j][k+1],bridge[j+1][k+1],bridge[j+1][k]);

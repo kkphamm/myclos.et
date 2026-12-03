@@ -4,6 +4,7 @@
 namespace closet {
 struct Ui;
 void captureFitReport(const std::filesystem::path& directory,bool heroes);
+void captureSliderReport(const std::filesystem::path& directory);
 
 class CaptureReplay {
 public:

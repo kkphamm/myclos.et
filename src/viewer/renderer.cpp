@@ -2,7 +2,7 @@
 #ifndef GL_SILENCE_DEPRECATION
 #define GL_SILENCE_DEPRECATION
 #endif
-#include <OpenGL/gl3.h>
+#include "opengl.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -452,11 +452,13 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
         shadows[i][3]=std::max(.008f,(top[i]-bottom[i])*.48f);
     }
     glUniform4fv(footLoc,2,&shadows[0][0]);
-    float scaleY=std::max(bodyHeight*.564f,.50f/aspect)/zoom;
+    const float fullViewHeight=maximumBody.height*.01f;
+    float scaleY=std::max(fullViewHeight*.55f,.50f/aspect)/zoom;
     const Simulation* subject=selected ? selected : other;
     float upperFocus=.50f;
     if(subject) upperFocus=items.at(subject->item).bottom() ? .45f : .69f;
-    float focus=bodyHeight*(.50f+(upperFocus-.50f)*std::clamp(zoom-1.f,0.f,1.f));
+    const float fullViewCenter=fullViewHeight*.5f;
+    float focus=fullViewCenter+(bodyHeight*upperFocus-fullViewCenter)*std::clamp(zoom-1.f,0.f,1.f);
     if(cam.productView && subject && !subject->cloth.positions.empty()){
         auto bounds=std::minmax_element(subject->cloth.positions.begin(),subject->cloth.positions.end(),
                                          [](Vec3 a,Vec3 b){return a.y<b.y;});

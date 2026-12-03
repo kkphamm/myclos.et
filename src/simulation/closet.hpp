@@ -8,6 +8,8 @@ struct Vec3 { float x{}, y{}, z{}; };
 struct Mesh { std::vector<Vec3> positions; std::vector<std::array<int,3>> triangles; };
 // Dimensions are cm. Mesh positions are metres, Y up, +Z toward the viewer.
 struct Body { float height=170, chest=92, waist=74, hips=98, shoulder=40; };
+inline constexpr Body minimumBody{150,78,62,82,34};
+inline constexpr Body maximumBody{190,112,100,120,50};
 inline constexpr std::array<Body,3> presets = {{{170,92,74,98,40},{160,84,68,90,37},{180,106,90,112,46}}};
 inline constexpr std::array<Body,3> masculinePresets = {{{178,99,82,98,44},{167,90,76,92,41},{185,108,90,105,47}}};
 inline bool operator==(Body a,Body b) {
@@ -35,7 +37,6 @@ private:
     std::vector<int> anchorIndices, gridHeads, gridNext;
     std::array<std::vector<int>,2> backTapes;
     std::vector<int> armholePanels;
-    std::vector<int> temporarySupports;
     std::vector<unsigned char> anchored;
     std::vector<float> inverseEdgeCount;
     float earlierSpeed=0;

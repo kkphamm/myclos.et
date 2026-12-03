@@ -1,9 +1,11 @@
+#include "simulation/avatar.hpp"
 #include "simulation/run.hpp"
 #include "simulation/catalog.hpp"
 #include <chrono>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
+#include <limits>
 #include <map>
 #include <utility>
 #include <string>
@@ -170,6 +172,23 @@ static void checkAvatar(bool masculine) {
 
 static void check() {
     for(bool masculine:{false,true}) checkAvatar(masculine);
+    Simulation calm(presets[0],0,1);
+    bool settled=false;
+    settle(calm,settled);
+    Simulation windy=calm;
+    for(int i=0;i<90;++i) {
+        calm.step(stepDt);
+        windy.step(stepDt,1.2f,.8f);
+    }
+    require(finiteState(windy),"wind produced a nonfinite drape");
+    float windMotion=0;
+    for(size_t i=0;i<windy.cloth.positions.size();++i) {
+        const auto a=calm.cloth.positions[i],b=windy.cloth.positions[i];
+        windMotion=std::max(windMotion,std::hypot(a.x-b.x,a.y-b.y,a.z-b.z));
+    }
+    require(windMotion>.001f,"wind did not move the garment on the authored pose");
+    require(*std::max_element(windy.stretch.begin(),windy.stretch.end())>.001f,
+            "cloth did not report stretch on the authored pose");
     for(int item=0;item<int(items.size());++item) {
         for(int size=0;size<3;++size) checkChartPattern(item,size);
         Simulation sim(presets[0],item,1);
@@ -196,6 +215,10 @@ static void check() {
     }
     struct ShirtFit { float width{},girth{},cuffHeight{}; };
     ShirtFit shirts[2][3]{};
+    const BodyContact visibleBodies[]={
+        BodyContact(displayBodyMesh(bodyMesh(presets[0],false),false,presets[0].height)),
+        BodyContact(displayBodyMesh(bodyMesh(masculinePresets[0],true),true,masculinePresets[0].height))
+    };
     for(int i=0;i<int(items.size());++i) if(!items[i].bottom()) for(int size=0;size<3;++size) {
         const Item& style=items[i];
         Simulation sim((style.mens?masculinePresets:presets)[0],i,size,style.mens);
@@ -206,7 +229,16 @@ static void check() {
         if(std::abs(back-style.sizes[size].lengthCm)>=2.f)
             throw std::runtime_error(std::string(style.name)+" "+"SML"[size]+" draped HPS length: "+
                                      std::to_string(back)+" cm, chart: "+std::to_string(style.sizes[size].lengthCm)+" cm");
-        if(!style.tee()) continue;
+        if(!style.tee()) {
+            for(int support:sim.supports()) {
+                const auto p=pts[support];
+                const auto skin=visibleBodies[style.mens].shoulderHeight(
+                    p.x,p.z,.0089f*sim.body.height,std::numeric_limits<float>::quiet_NaN());
+                require(std::isfinite(skin) && p.y>=skin && p.y-skin<.004f,
+                        "tank strap lost contact with the visible shoulder");
+            }
+            continue;
+        }
         auto& fit=shirts[style.cut==Cut::OversizedTee][size];
         constexpr int n=Simulation::ringSize,start=n*Simulation::measureRow;
         float left=1,right=-1;

@@ -1,6 +1,9 @@
 #include "ui_internal.hpp"
 #include <algorithm>
 #include <filesystem>
+#ifdef _WIN32
+#include <windows.h>
+#endif
 
 namespace closet::ui_detail {
 ImFont *sans, *bold, *serif, *italic;
@@ -106,16 +109,27 @@ void initStyle() {
     auto& io=ImGui::GetIO();
     io.ConfigFlags|=ImGuiConfigFlags_NavEnableKeyboard; io.IniFilename=nullptr;
     io.FontGlobalScale=.5f;
-    auto load=[&](const char* path,int face,float size) {
+    auto load=[&](const std::filesystem::path& path,int face,float size) {
         ImFontConfig config; config.FontNo=face;
         if(std::filesystem::is_regular_file(path))
-            if(ImFont* font=io.Fonts->AddFontFromFileTTF(path,2*size,&config)) return font;
+            if(ImFont* font=io.Fonts->AddFontFromFileTTF(path.u8string().c_str(),2*size,&config)) return font;
         config.FontNo=0; config.SizePixels=2*size; return io.Fonts->AddFontDefault(&config);
     };
+#ifdef _WIN32
+    wchar_t windowsDir[MAX_PATH];
+    const auto length=GetWindowsDirectoryW(windowsDir,MAX_PATH);
+    const auto fonts=length>0 && length<MAX_PATH
+        ? std::filesystem::path(windowsDir)/"Fonts" : std::filesystem::path{};
+    sans=load(fonts/"segoeui.ttf",0,16);
+    bold=load(fonts/"segoeuib.ttf",0,17);
+    serif=load(fonts/"georgia.ttf",0,40);
+    italic=load(fonts/"georgiai.ttf",0,40);
+#else
     sans=load("/System/Library/Fonts/Avenir Next.ttc",5,16);
     bold=load("/System/Library/Fonts/Avenir Next.ttc",2,17);
     serif=load("/System/Library/Fonts/Supplemental/Baskerville.ttc",0,40);
     italic=load("/System/Library/Fonts/Supplemental/Baskerville.ttc",2,40);
+#endif
     io.FontDefault=sans;
     auto& s=ImGui::GetStyle();
     s.WindowPadding={0,0}; s.WindowBorderSize=0; s.ChildBorderSize=0; s.WindowRounding=0;
