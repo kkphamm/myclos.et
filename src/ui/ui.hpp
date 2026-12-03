@@ -1,5 +1,7 @@
 #pragma once
 #include "simulation/catalog.hpp"
+#include "viewer/uniqlo_listing.hpp"
+#include <future>
 
 namespace closet {
 struct Ui {
@@ -19,6 +21,13 @@ struct Ui {
     }
     bool store=false, heatmap=false, wind=false;
     bool mensCollection=false, masculine=false, inches=false;
+    struct LinkImport {
+        char url[1024]{}, name[128]{}, chart[1024]{};
+        bool mens=true, oversized=false, manual=false;
+        std::array<float,3> color{.95f,.95f,.95f};
+        std::future<UniqloListingResult> job;
+        std::string error;
+    } linkImport;
     float strength=1, direction=0, yaw=.30f, pitch=.025f, zoom=1;
     const std::array<Body,3>& modelPresets() const { return masculine?masculinePresets:presets; }
     void setModel(bool male) {
@@ -33,5 +42,5 @@ struct Ui {
 };
 void initStyle();
 std::array<int,2> sceneSize(float displayWidth, float displayHeight);
-void drawUi(Ui&, unsigned sceneTexture, const std::array<unsigned,items.size()>& thumbs);
+void drawUi(Ui&, unsigned sceneTexture, const std::vector<unsigned>& thumbs);
 }

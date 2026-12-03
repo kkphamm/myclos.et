@@ -60,7 +60,7 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
     std::array<std::optional<Simulation>,2> outfit;
     ui.reset=true;
     Target scene;
-    std::array<Entry,items.size()> cards;
+    std::vector<Entry> cards(items.size());
     auto previewKey=[&](int item){
         return DrapeKey{form.key.body,ui.garmentSizes[items[item].bottom()],form.key.masculine};
     };
@@ -76,6 +76,7 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
             glfwWaitEventsTimeout(.10); previousTime=glfwGetTime(); continue;
         }
         capture.applyControls(ui);
+        if(cards.size()!=items.size()) cards.resize(items.size());
 
         const bool reset=ui.reset;
         ui.reset=false;
@@ -123,7 +124,7 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
         }
         if(changed && outfit[0] && outfit[1]) layerOutfit(*outfit[0],*outfit[1]);
 
-        std::array<unsigned,items.size()> thumbs{};
+        std::vector<unsigned> thumbs(cards.size());
         int ready=0, missing=-1;
         int visible=0;
         for(size_t i=0;i<cards.size();++i) {

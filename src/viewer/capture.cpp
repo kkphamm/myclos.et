@@ -94,7 +94,7 @@ void reportCloth(const Simulation& sim,const Mesh& mesh,const BodyMeasurements& 
         else ++missingShoulders;
     }
     const Body b=sim.body;
-    std::cout<<(sim.masculine?"masculine":"feminine")<<','<<preset<<','<<outfit<<','<<item.productId<<",M,"
+    std::cout<<(sim.masculine?"masculine":"feminine")<<','<<preset<<','<<outfit<<','<<item.productId<<','<<"SML"[sim.size]<<','
              <<100*height<<','<<(form.crown-form.chin)/height<<','<<height/(form.crown-form.chin)<<','
              <<b.chest<<','<<form.chest.cm<<','<<100*form.chest.y<<','<<b.waist<<','<<form.waist.cm<<','<<100*form.waist.y<<','
              <<b.hips<<','<<form.hips.cm<<','<<100*form.hips.y<<','<<b.shoulder<<','<<form.shoulderWidthCm<<','
@@ -107,7 +107,9 @@ void reportCloth(const Simulation& sim,const Mesh& mesh,const BodyMeasurements& 
              <<(item.bottom()?nan:item.sizes[sim.size].lengthCm)<<','
              <<(item.bottom()?nan:sim.backLengthCm(sim.restPositions))<<','
              <<(item.bottom()?nan:sim.backLengthCm(points))<<','<<100*waistbandY<<','
-             <<100*(waistbandY-form.waist.y)<<','<<(item.bottom()?item.sizes[sim.size].waistCircCm:nan)<<'\n';
+             <<100*(waistbandY-form.waist.y)<<','<<(item.bottom()?item.sizes[sim.size].waistCircCm:nan)<<','
+             <<(item.bottom()?nan:sim.centerBackLengthCm(sim.restPositions))<<','
+             <<(item.bottom()?nan:sim.centerBackLengthCm(points))<<'\n';
 }
 } // namespace
 
@@ -145,10 +147,15 @@ bool CaptureReplay::saveIfReady(bool previewsReady,int width,int height) {
 void captureFitReport(const std::filesystem::path& directory,bool heroes) {
     constexpr const char* presetsNames[]={"classic","compact","tall"};
     constexpr const char* views[]={"front","side","back"};
-    struct Scenario { const char* name; bool male; int preset,top,bottom=-1; };
+    struct Scenario { const char* name; bool male; int preset,top,bottom=-1,topSize=1; float heightCm=0; };
     std::vector<Scenario> scenarios;
     if(heroes) scenarios={{"dry-ex-tank-and-narrow",true,0,5,2},
                          {"dry-ex-tee",true,0,6},
+                         {"one-piece-ut-and-ankle",true,0,11,8},
+                         {"one-piece-ut-small-170",false,0,11,-1,0,170},
+                         {"one-piece-ut-medium-170",false,0,11,-1,1,170},
+                         {"one-piece-ut-large-170",false,0,11,-1,2,170},
+                         {"one-piece-ut-small-170",true,0,11,-1,0,170},
                          {"ribbed-tank-and-mermaid",false,0,0,3},
                          {"airism-tank",false,2,1}};
     else for(bool male:{false,true}) for(int preset=0;preset<3;++preset) {
@@ -168,14 +175,15 @@ void captureFitReport(const std::filesystem::path& directory,bool heroes) {
                "cloth_chest_cm,chest_ease_cm,cloth_hip_cm,hip_ease_cm,cloth_waist_cm,waist_ease_cm,cloth_hem_cm,hem_ease_cm,"
                "max_shoulder_gap_cm,shoulder_points_off_body,min_cloth_vertex_to_body_mm,simulated_seconds,settled,"
                "chart_back_length_cm,rest_hps_to_hem_cm,draped_hps_to_hem_cm,waistband_y_cm,"
-               "waistband_above_waist_cm,chart_waist_cm\n";
-    for(const auto& [outfit,male,preset,topItem,bottomItem]:scenarios) {
-        const Body body=(male?masculinePresets:presets)[preset];
+               "waistband_above_waist_cm,chart_waist_cm,rest_center_back_cm,draped_center_back_cm\n";
+    for(const auto& [outfit,male,preset,topItem,bottomItem,topSize,heightCm]:scenarios) {
+        Body body=(male?masculinePresets:presets)[preset];
+        if(heightCm>0) body.height=heightCm;
         const auto avatar=bodyMesh(body,male);
         const auto display=displayBodyMesh(avatar,male,body.height);
         const auto form=measureBody(avatar,male);
         const auto contact=fittingContact(avatar,male);
-        Simulation top(body,topItem,medium,male,contact);
+        Simulation top(body,topItem,topSize,male,contact);
         std::optional<Simulation> bottom;
         if(bottomItem>=0) bottom.emplace(body,bottomItem,medium,male,contact);
         bool settled=false;

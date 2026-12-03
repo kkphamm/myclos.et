@@ -20,6 +20,7 @@ struct Item {
     const char* url;
     std::array<GarmentSize,3> sizes; // S, M, L
     bool mens=false;
+    bool lengthFromCenterBack=false;
     constexpr bool tee() const { return cut==Cut::Tee || cut==Cut::OversizedTee; }
     constexpr bool pants() const { return cut==Cut::Trousers || cut==Cut::WideTrousers || cut==Cut::Joggers; }
     constexpr float supportFraction() const {
@@ -42,6 +43,9 @@ constexpr GarmentSize teeInches(float length,float shoulder,float chest,float sl
     size.sleeveFromBackCm=sleeveFromBack*2.54f;
     return size;
 }
+constexpr GarmentSize teeCm(float length,float shoulder,float chest,float sleeveFromBack) {
+    return {length,chest,0,0,0,shoulder,sleeveFromBack};
+}
 constexpr GarmentSize pantsInches(float waist,float hips,float thigh,float hem,float inseam) {
     auto size=chartInches(0,0,waist,hips);
     size.thighFlatCm=thigh*2.54f;
@@ -50,7 +54,7 @@ constexpr GarmentSize pantsInches(float waist,float hips,float thigh,float hem,f
     return size;
 }
 
-inline constexpr std::array<Item,11> items = {{
+inline constexpr std::array<Item,12> builtInItems = {{
     {"Random Ribbed Tank Top", "Off White", Cut::Tank, false, {237/255.f,229/255.f,217/255.f},
      "427391", "https://www.uniqlo.com/us/en/products/E427391-000/00?colorDisplayCode=01&sizeDisplayCode=003",
      {chartInches(22.75f,14.25f), chartInches(23.5f,15.5f), chartInches(24.25f,16.75f)}},
@@ -83,6 +87,17 @@ inline constexpr std::array<Item,11> items = {{
      {pantsInches(30.25f,42.75f,14.25f,7,26), pantsInches(32.75f,45,14.75f,7,26.75f), pantsInches(35,47.5f,15.5f,7.5f,27.5f)}, true},
     {"Cargo Jogger Pants", "Black", Cut::Joggers, false, {46/255.f,45/255.f,51/255.f},
      "462318", "https://www.uniqlo.com/us/en/products/E462318-000/00?colorDisplayCode=09&sizeDisplayCode=006",
-     {pantsInches(30,39.75f,13.25f,5,27.75f), pantsInches(32.25f,42.25f,14,5.5f,28.5f), pantsInches(34.75f,44.5f,14.5f,5.75f,29.25f)}, true}
+     {pantsInches(30,39.75f,13.25f,5,27.75f), pantsInches(32.25f,42.25f,14,5.5f,28.5f), pantsInches(34.75f,44.5f,14.5f,5.75f,29.25f)}, true},
+    {"ONE PIECE UT Graphic T-Shirt", "White", Cut::Tee, false, {.95f,.95f,.95f},
+     "488247", "https://www.uniqlo.com/us/en/products/E488247-000/00?colorDisplayCode=00&sizeDisplayCode=003",
+     {teeCm(68,45,52,44),teeCm(71,46.5f,55,46),teeCm(74,48.5f,59,48)}, true, true}
 }};
+
+class Catalog {
+public:
+    std::size_t size() const;
+    const Item& at(std::size_t index) const;
+    const Item& operator[](std::size_t index) const { return at(index); }
+};
+inline const Catalog items;
 }

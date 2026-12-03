@@ -10,7 +10,7 @@ A native fitting room built with C++17, OpenGL, GLFW, and Dear ImGui. Combine an
 
 ### macOS
 
-Install CMake 3.24 or newer and the Xcode Command Line Tools. The first configure downloads the pinned GLFW 3.4 and Dear ImGui 1.91.9b source archives and verifies their SHA-256 hashes. Subsequent builds use the local copies.
+Install CMake 3.24 or newer and the Xcode Command Line Tools. The first configure downloads and verifies the pinned dependencies. Subsequent builds use the local copies. To import new UNIQLO links, install Node.js 18 or newer and either Chrome or Microsoft Edge. For a Finder launch, the app also looks for Node in `/opt/homebrew/bin` and `/usr/local/bin`.
 
 ```sh
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
@@ -20,7 +20,7 @@ open build/mycloset.app
 
 ### Windows
 
-Use Visual Studio 2022 with the Desktop development with C++ workload, CMake 3.24 or newer, and a graphics driver that supports OpenGL 3.3. The first configure also fetches the pinned GLEW and stb archives.
+Use Visual Studio 2022 with the Desktop development with C++ workload, CMake 3.24 or newer, and a graphics driver that supports OpenGL 3.3. The first configure also fetches the pinned GLEW archive. To import new UNIQLO links, use Node.js 18 or newer on `PATH` and either Chrome or Microsoft Edge.
 
 ```powershell
 cmake -S . -B build -G "Visual Studio 17 2022" -A x64
@@ -49,7 +49,8 @@ Use `--slider-report DIRECTORY` to render both ends of all five body sliders on 
 1. Start with the Off White Random Ribbed Tank Top and Black Ultra Stretch Narrow Skirt. Use the **Top** and **Bottom** pickers in Try On to change either piece, or choose **None** to remove it. Each piece has its own size. Drag the figure to orbit. Scroll over the fitting view or use its − and + buttons to zoom. The inspector shows the selected piece’s measurements for S/M/L and links to the source.
 2. Drag Waist from 74 to 88 cm. Watch the same cloth move over the changing body. Select S and then L with the camera held in place.
 3. Toggle **Relative stretch** to compare the same 0–30% color scale. Switch on **Wind** and change strength or direction.
-4. Open **Closet**, select **Women** or **Men**, and pick a garment. It replaces the matching top or bottom and keeps the other piece on the model. The men’s collection includes two tanks, a regular crew neck, an oversized tee, ankle pants, wide tapered pants, and cargo joggers. Change **Fitting model** independently of the collection. Reopening the same collection reuses its previews. **Reset** returns to the opening scene.
+4. Open **Closet**, select **Women** or **Men**, and pick a garment. It replaces the matching top or bottom and keeps the other piece on the model. Change **Fitting model** independently of the collection. Reopening the same collection reuses its previews. **Reset** returns to the opening scene.
+5. Choose **Closet → Import link**, paste a UNIQLO US product link, and select **Fetch and try on**. For a new adult short-sleeve crew-neck tee, the app reads the storefront’s **Product Size** chart in centimeters, then drafts a regular or oversized model for S, M, and L. The mesh simulates fabric, wind, and stretch locally. The imported model uses the listing’s color, with graphic prints and details outside the published measurements approximated by the plain tee template. If a chart fails to load, **Enter measurements** accepts one row per size in back length, shoulder width, flat chest width, and sleeve length from center back order. Imported tees stay available for the session.
 
 ![Women's reference collection](evidence/store.png)
 

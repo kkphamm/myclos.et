@@ -28,7 +28,7 @@ void Simulation::extendBand(std::vector<int>& edge,const std::vector<Vec3>& poin
 }
 
 void Simulation::addSleeve(std::vector<int> hole,int side) {
-    const auto& d=items[item].sizes[size];
+    const auto& d=garment->sizes[size];
     std::vector<Vec3> root;
     Vec3 origin{};
     for(int i:hole) { root.push_back(cloth.positions[i]); origin=origin+cloth.positions[i]; }
@@ -38,9 +38,9 @@ void Simulation::addSleeve(std::vector<int> hole,int side) {
     // UNIQLO measures from the center back, across half the shoulder, then down the outer sleeve.
     const float sleeve=.01f*(d.sleeveFromBackCm-d.shoulderCm*.5f);
     const float cuffDepth=.85f;
-    const float support=(.01f*body.height-1.70f)*items[item].supportFraction();
+    const float support=(.01f*body.height-1.70f)*garment->supportFraction();
     const float arm=contact.armGirth(shoulder.y-.86f*sleeve+support,side);
-    const float ease=items[item].cut==Cut::OversizedTee?.115f:.065f;
+    const float ease=garment->cut==Cut::OversizedTee?.115f:.065f;
     const float circumference=arm>0 ? arm+ease : .008f*d.chestFlatCm;
     const float radius=circumference/ellipsePerimeter(n,cuffDepth);
     Vec3 cuff{origin.x+side*.44f*sleeve,0,origin.z+.008f};
@@ -61,7 +61,7 @@ void Simulation::addSleeve(std::vector<int> hole,int side) {
 }
 
 void Simulation::draftTrousers() {
-    const auto& design=items[item];
+    const auto& design=*garment;
     const auto& d=design.sizes[size];
     constexpr int n=ringSize,legCols=n/2, hipRow=trouserHipRow, forkRow=11, legRows=27;
     const float waist=.01f*d.waistCircCm, hip=.01f*d.hipCircCm;

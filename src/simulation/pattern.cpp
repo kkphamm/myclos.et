@@ -10,7 +10,12 @@ namespace closet {
 using namespace cloth_math;
 namespace {
 constexpr int perimeter=Simulation::ringSize, halfCols=perimeter/2, rows=Simulation::panelRows;
-int id(int row,int col) { return row*perimeter+(col+perimeter)%perimeter; }
+constexpr int id(int row,int col) { return row*perimeter+(col+perimeter)%perimeter; }
+constexpr auto centerBackTape=[] {
+    std::array<int,rows+1> tape{};
+    for(int row=0;row<=rows;++row) tape[row]=id(rows-row,3*perimeter/4);
+    return tape;
+}();
 float tankTop(float sideAngle,float neckline,float underarm,float shoulder,int outer,int inner,bool racerback) {
     // sideAngle runs from the side seam to the center of one pattern panel.
     const float outerAngle=2.f*outer/halfCols,innerAngle=2.f*inner/halfCols;
@@ -31,11 +36,12 @@ Simulation::Simulation(Body b,int itemIndex,int sizeIndex,bool male)
     : Simulation(b,itemIndex,sizeIndex,male,fittingContact(bodyMesh(b,male),male)) {}
 
 Simulation::Simulation(Body b,int itemIndex,int sizeIndex,bool male,const BodyContact& fitted)
-    : body(b),item(itemIndex),size(sizeIndex),masculine(male),contact(fitted) {
+    : body(b),item(itemIndex),size(sizeIndex),masculine(male),garment(nullptr),contact(fitted) {
     if(item<0||item>=int(items.size())||size<0||size>2) throw std::invalid_argument("Invalid garment or size");
-    if(items[item].pants()) draftTrousers();
+    garment=&items[item];
+    if(garment->pants()) draftTrousers();
     else draftPanels();
-    const auto& design=items[item];
+    const auto& design=*garment;
     const std::string_view product=design.productId;
     const bool seamless=product=="433735",dryEx=product=="437410" || product=="433399";
     auto braces=std::move(springs);
@@ -124,9 +130,16 @@ float Simulation::backLengthCm(const std::vector<Vec3>& points) const {
     return tape*50;
 }
 
+float Simulation::centerBackLengthCm(const std::vector<Vec3>& points) const {
+    float metres=0;
+    for(std::size_t i=1;i<centerBackTape.size();++i)
+        metres+=length(points[centerBackTape[i]]-points[centerBackTape[i-1]]);
+    return metres*100.f;
+}
+
 void Simulation::draftPanels() {
     constexpr float patternHeight=1.70f;
-    const Item& design=items[item];
+    const Item& design=*garment;
     const auto& dims=design.sizes[size];
     const float lengthM=.01f*dims.lengthCm;
     static constexpr int bustRow=measureRow, hipRow=measureRow;
@@ -349,12 +362,9 @@ void Simulation::draftPanels() {
                 addSleeve(std::move(hole),side?1:-1);
             }
         }
-        // The length runs from the shoulder seam over the back panel to the hem.
         float low=-.12f,high=.22f;
         auto hemWeight=[](int i){return std::max(0.f,1.f-float(i/perimeter)/bustRow);};
-        const auto& backTape=backTapes[0];
-        for(int pass=0;pass<20;++pass) {
-            const float lift=(low+high)*.5f;
+        auto liftedLength=[&](const auto& backTape,float lift) {
             float tape=0;
             for(size_t k=1;k<backTape.size();++k) {
                 const int a=backTape[k-1],b=backTape[k];
@@ -362,6 +372,12 @@ void Simulation::draftPanels() {
                 d.y+=lift*(hemWeight(b)-hemWeight(a));
                 tape+=length(d);
             }
+            return tape;
+        };
+        for(int pass=0;pass<20;++pass) {
+            const float lift=(low+high)*.5f;
+            const float tape=design.lengthFromCenterBack ? liftedLength(centerBackTape,lift)
+                                                        : liftedLength(backTapes[0],lift);
             if(tape>lengthM) low=lift; else high=lift;
         }
         for(int i=0;i<bustRow*perimeter;++i) cloth.positions[i].y+=high*hemWeight(i);

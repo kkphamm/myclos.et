@@ -153,7 +153,7 @@ std::array<int,2> sceneSize(float width,float height) {
     return {std::max(1,int(width-panelWidth(width)-2*inset)),std::max(1,int(height-header-inset-toolbar))};
 }
 
-void drawUi(Ui& ui,unsigned sceneTexture,const std::array<unsigned,items.size()>& thumbs) {
+void drawUi(Ui& ui,unsigned sceneTexture,const std::vector<unsigned>& thumbs) {
     ImVec2 display=ImGui::GetIO().DisplaySize;
     if(display.x<=0 || display.y<=0) return;
     ImGui::SetNextWindowPos({0,0}); ImGui::SetNextWindowSize(display);

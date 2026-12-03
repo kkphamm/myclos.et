@@ -23,13 +23,14 @@ public:
     void release(Target&);
 private:
     struct Vertex { Vec3 p,n; float elongation, trim; Vec3 grain; };
-    std::array<std::vector<float>,items.size()*3> boundaries;
+    std::vector<std::vector<float>> boundaries;
     std::vector<Vertex> vertices;
     unsigned program=0, vao=0, backgroundVao=0, vbo=0, ebo=0;
     unsigned studio=0, studioColor=0, studioDepth=0;
     unsigned lightFramebuffer=0, lightDepth=0, depthVao=0, depthProgram=0;
+    unsigned shirtPrint=0;
     int studioWidth=0, studioHeight=0;
-    int modeLoc, cameraLoc, basisLoc, scaleLoc, focusLoc, colorLoc, footLoc, tailoringLoc;
+    int modeLoc, cameraLoc, basisLoc, scaleLoc, focusLoc, colorLoc, footLoc, tailoringLoc, printTopLoc;
     void upload(const Mesh&, const Simulation*, const std::vector<float>*);
     void drawGarment(const Simulation&);
 };

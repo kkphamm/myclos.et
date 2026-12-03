@@ -22,5 +22,5 @@ bool choice(const char* text,bool selected,float width,float height=31);
 
 void inspector(Ui& ui,float x,float width,float height);
 void tryOn(Ui& ui,unsigned texture,float width,float height);
-void store(Ui& ui,const std::array<unsigned,items.size()>& thumbs,float width,float height);
+void store(Ui& ui,const std::vector<unsigned>& thumbs,float width,float height);
 }

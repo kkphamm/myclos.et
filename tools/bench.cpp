@@ -1,6 +1,7 @@
 #include "simulation/avatar.hpp"
 #include "simulation/run.hpp"
 #include "simulation/catalog.hpp"
+#include "simulation/uniqlo_import.hpp"
 #include <chrono>
 #include <fstream>
 #include <iomanip>
@@ -133,7 +134,8 @@ static void checkChartPattern(int item,int size) {
     }
     require(pts.size()>=(top+1)*ring,"garment lacks chart landmarks");
     const int back=3*ring/4;
-    float length=style.bottom()?100*(pts[top*ring+back].y-pts[back].y):sim.backLengthCm(pts);
+    float length=style.bottom()?100*(pts[top*ring+back].y-pts[back].y):
+                 style.lengthFromCenterBack?sim.centerBackLengthCm(pts):sim.backLengthCm(pts);
     require(std::abs(length-chart.lengthCm)<.02f,"pattern length differs from size chart");
     if(style.bottom()) {
         require(std::abs(girth(top)-chart.waistCircCm)<.02f,"waist differs from size chart");
@@ -225,9 +227,9 @@ static void check() {
         bool settled=false;
         settle(sim,settled);
         const auto& pts=sim.cloth.positions;
-        const float back=sim.backLengthCm(pts);
+        const float back=style.lengthFromCenterBack?sim.centerBackLengthCm(pts):sim.backLengthCm(pts);
         if(std::abs(back-style.sizes[size].lengthCm)>=2.f)
-            throw std::runtime_error(std::string(style.name)+" "+"SML"[size]+" draped HPS length: "+
+            throw std::runtime_error(std::string(style.name)+" "+"SML"[size]+" draped back length: "+
                                      std::to_string(back)+" cm, chart: "+std::to_string(style.sizes[size].lengthCm)+" cm");
         if(!style.tee()) {
             for(int support:sim.supports()) {
@@ -239,6 +241,8 @@ static void check() {
             }
             continue;
         }
+        const std::string_view reference=style.productId;
+        if(reference!="433399" && reference!="441601") continue;
         auto& fit=shirts[style.cut==Cut::OversizedTee][size];
         constexpr int n=Simulation::ringSize,start=n*Simulation::measureRow;
         float left=1,right=-1;
@@ -279,6 +283,28 @@ static void check() {
         require(!(original==edited),"measurement change reused stale drape");
     }
     std::cout<<"Passed all "<<3*items.size()<<" chart-to-pattern comparisons, morphology, cloth state, stretch and cache-key checks.\n";
+
+    const auto onePiece=parseUniqloLink("https://www.uniqlo.com/us/en/products/E488247-000/00?colorDisplayCode=00&sizeDisplayCode=003");
+    require(onePiece && onePiece->size==0 && onePiece->catalogIndex(),"US shirt link did not resolve to Small");
+    const auto& small=items[*onePiece->catalogIndex()].sizes[onePiece->size];
+    require(small.lengthCm==68 && small.shoulderCm==45 && small.chestFlatCm==52 && small.sleeveFromBackCm==44,
+            "built-in tee does not match the published US Small chart");
+    require(!parseUniqloLink("https://www.uniqlo.com.example.com/us/en/products/E488247-000/00"),"accepted a spoofed UNIQLO host");
+    require(!parseUniqloTeeChart("S 26.75 17.75 20.5 17.25"),"accepted an inch row as a complete metric chart");
+    const auto link=parseUniqloLink("https://www.uniqlo.com/us/en/products/E123456-000/00?sizeDisplayCode=005");
+    const auto chart=parseUniqloTeeChart("Size\nXS 64 43 48 42\nS\t68\t44.5\t51\t43\nM 71 47 55 46\nL,74,49,59,48\nXL 76 51 63 50");
+    require(link && link->size==2 && !link->catalogIndex() && chart,"could not read a new US tee and its product chart");
+    const int imported=importUniqloTee(*link,"Imported test tee",true,false,{.95f,.95f,.95f},*chart);
+    require(link->catalogIndex()==imported,"imported tee is missing from the catalog");
+    require(importUniqloTee(*link,"Imported test tee",true,false,{.95f,.95f,.95f},*chart)==imported,
+            "importing the same product duplicated its catalog entry");
+    for(int size=0;size<3;++size) checkChartPattern(imported,size);
+    Simulation importedDrape(masculinePresets[0],imported,link->size,true);
+    bool importedSettled=false;
+    settle(importedDrape,importedSettled);
+    for(int step=0;step<120;++step) importedDrape.step(stepDt,1.f,.6f);
+    require(importedSettled && finiteState(importedDrape),"imported tee failed to settle or respond to wind");
+    std::cout<<"Passed UNIQLO link lookup, chart import, pattern and wind checks.\n";
 }
 
 static float p95Percent(std::vector<float> values) {

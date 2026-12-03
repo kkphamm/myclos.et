@@ -11,7 +11,7 @@ namespace closet {
 using namespace cloth_math;
 
 Vec3 Simulation::projectCloth(Vec3 p,float gap) const {
-    const auto& design=items[item];
+    const auto& design=*garment;
     if(design.pants() && p.y<.15f) {
         const float ankle=design.cut==Cut::Joggers?.00032f*body.height:0.f;
         p.y=std::max(p.y,std::max(ankle,contact.floorHeight(p))+gap);
@@ -28,7 +28,7 @@ void Simulation::updateBody(Body b) {
 }
 
 float Simulation::supportOffset(Body form,const BodyContact& fitted) const {
-    const auto& design=items[item];
+    const auto& design=*garment;
     return design.elasticWaist()?fitted.waistHeight()-1.70f*design.supportFraction():
                                 (form.height-170.f)*.01f*design.supportFraction();
 }
@@ -36,7 +36,7 @@ float Simulation::supportOffset(Body form,const BodyContact& fitted) const {
 void Simulation::updateBody(Body b,const BodyContact& fitted) {
     const float beforeOffset=supportOffset(body,contact);
     const float lift=supportOffset(b,fitted)-beforeOffset;
-    const auto& design=items[item];
+    const auto& design=*garment;
     for(const auto& band:limbBands) {
         Vec3 base=band.center; base.y+=beforeOffset;
         Vec3 before=contact.limbCenter(base.y,band.side,!design.pants(),base);
@@ -59,7 +59,7 @@ void Simulation::updateBody(Body b,const BodyContact& fitted) {
 }
 
 void Simulation::updateAnchors() {
-    const auto& design=items[item];
+    const auto& design=*garment;
     const float offset=supportOffset(body,contact);
     for(int i:anchorIndices) {
         if(!anchored[i]) continue;
@@ -146,7 +146,7 @@ void Simulation::step(float dt,float wind,float direction) {
         if(anchored[i]) continue;
         Vec3 before=p[i]; p[i]=p[i]+(p[i]-previous[i])*damping+forces[i]*(dt*dt); previous[i]=before;
     }
-    const float calmRelaxation=std::string_view(items[item].productId)=="437410"?.20f:.15f;
+    const float calmRelaxation=std::string_view(garment->productId)=="437410"?.20f:.15f;
     // Hooke springs act throughout the elastic range; five strain-limiting passes stabilize larger excursions.
     for(int pass=0;pass<5;++pass) {
         for(const auto& s:springs){
@@ -212,7 +212,7 @@ void Simulation::step(float dt,float wind,float direction) {
         for(int i=0;i<int(p.size());++i) if(!anchored[i]) p[i]=projectCloth(p[i],clearance);
     }
     // Keep the upper panel below the shoulder when contact pushes from the armpit.
-    const float support=.01f*(body.height-170.f)*items[item].supportFraction();
+    const float support=.01f*(body.height-170.f)*garment->supportFraction();
     float reseatMotion=0;
     for(int i:armholePanels) {
         if(anchored[i]) continue;

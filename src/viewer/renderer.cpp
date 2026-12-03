@@ -11,10 +11,17 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#define STB_IMAGE_STATIC
+#define STB_IMAGE_IMPLEMENTATION
+#define STBI_ONLY_PNG
+#include <stb_image.h>
 
 namespace closet {
 namespace {
 constexpr int lightResolution=1024;
+constexpr unsigned char utPrintPng[]={
+#include "uniqlo-print.inc"
+};
 Vec3 sub(Vec3 a, Vec3 b) { return {a.x-b.x,a.y-b.y,a.z-b.z}; }
 Vec3 cross(Vec3 a, Vec3 b) {
     return {a.y*b.z-a.z*b.y, a.z*b.x-a.x*b.z, a.x*b.y-a.y*b.x};
@@ -61,6 +68,8 @@ in float strain, edge;
 uniform int mode;
 uniform vec3 eye;
 uniform sampler2DShadow lightDepth;
+uniform sampler2D shirtPrint;
+uniform float printTop;
 uniform vec4 fabric, footShadow[2];
 uniform vec3 tailoring; // Cut, rest seam height and rest hip radius.
 uniform vec2 scale;
@@ -122,6 +131,10 @@ void main() {
         float binding=1.-smoothstep(.004,.007,edge);
         float seam=1.-smoothstep(.0004,.0012+fwidth(edge),abs(edge-.007));
         col=fabric.rgb*pow(light+.13,1./2.2)*(1.+weave-.065*binding-.042*seam);
+        if(printTop>0. && yarn.z>.025) {
+            vec2 uv=vec2(yarn.x/.27+.5,(printTop-yarn.y)/.21);
+            col*=texture(shirtPrint,uv).rgb;
+        }
         col+=vec3((.007+.021*(1.-fabric.a))*spec+.013*rim);
         if(tailoring.x==1. && yarn.y>1.32 && abs(yarn.x)<.105) {
             float neckband=1.-smoothstep(.013,.018,edge);
@@ -194,7 +207,7 @@ GLuint linkFragment(GLuint vertex,const char* source) {
 
 // ImGui and the screenshot path share this context with the offscreen targets.
 struct GLState {
-    GLint viewport[4], drawFB, readFB, activeProgram, vertexArray, arrayBuffer, activeTexture, texture, sampler, renderbuffer, depthFunc;
+    GLint viewport[4], drawFB, readFB, activeProgram, vertexArray, arrayBuffer, activeTexture, textures[2], samplers[2], renderbuffer, depthFunc;
     GLboolean depthMask, colorMask[4];
     static constexpr GLenum flags[]={GL_BLEND,GL_SCISSOR_TEST,GL_CULL_FACE,GL_DEPTH_TEST,GL_FRAMEBUFFER_SRGB,GL_MULTISAMPLE};
     GLboolean enabled[6];
@@ -206,10 +219,12 @@ struct GLState {
         glGetIntegerv(GL_VERTEX_ARRAY_BINDING,&vertexArray);
         glGetIntegerv(GL_ARRAY_BUFFER_BINDING,&arrayBuffer);
         glGetIntegerv(GL_ACTIVE_TEXTURE,&activeTexture);
-        glActiveTexture(GL_TEXTURE0);
-        glGetIntegerv(GL_TEXTURE_BINDING_2D,&texture);
-        glGetIntegerv(GL_SAMPLER_BINDING,&sampler);
-        glBindSampler(0,0);
+        for(int unit:{1,0}) {
+            glActiveTexture(GL_TEXTURE0+unit);
+            glGetIntegerv(GL_TEXTURE_BINDING_2D,&textures[unit]);
+            glGetIntegerv(GL_SAMPLER_BINDING,&samplers[unit]);
+            glBindSampler(unit,0);
+        }
         glGetIntegerv(GL_RENDERBUFFER_BINDING,&renderbuffer);
         glGetIntegerv(GL_DEPTH_FUNC,&depthFunc);
         glGetBooleanv(GL_DEPTH_WRITEMASK,&depthMask);
@@ -220,8 +235,11 @@ struct GLState {
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER,drawFB);
         glBindFramebuffer(GL_READ_FRAMEBUFFER,readFB);
         glBindRenderbuffer(GL_RENDERBUFFER,renderbuffer);
-        glBindTexture(GL_TEXTURE_2D,texture);
-        glBindSampler(0,sampler);
+        for(int unit=0;unit<2;++unit) {
+            glActiveTexture(GL_TEXTURE0+unit);
+            glBindTexture(GL_TEXTURE_2D,textures[unit]);
+            glBindSampler(unit,samplers[unit]);
+        }
         glActiveTexture(activeTexture);
         glViewport(viewport[0],viewport[1],viewport[2],viewport[3]);
         glUseProgram(activeProgram);
@@ -256,7 +274,24 @@ Renderer::Renderer() {
     focusLoc=glGetUniformLocation(program,"focus");
     colorLoc=glGetUniformLocation(program,"fabric");
     tailoringLoc=glGetUniformLocation(program,"tailoring");
+    printTopLoc=glGetUniformLocation(program,"printTop");
     footLoc=glGetUniformLocation(program,"footShadow[0]");
+    glUseProgram(program);
+    glUniform1i(glGetUniformLocation(program,"shirtPrint"),1);
+    int printWidth=0,printHeight=0,channels=0;
+    auto* ink=stbi_load_from_memory(utPrintPng,int(sizeof(utPrintPng)),&printWidth,&printHeight,&channels,4);
+    if(!ink) throw std::runtime_error("Unable to load the ONE PIECE UT chest print");
+    glGenTextures(1,&shirtPrint);
+    glBindTexture(GL_TEXTURE_2D,shirtPrint);
+    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,printWidth,printHeight,0,GL_RGBA,GL_UNSIGNED_BYTE,ink);
+    stbi_image_free(ink);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_BORDER);
+    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_BORDER);
+    const float neutral[]={1,1,1,1};
+    glTexParameterfv(GL_TEXTURE_2D,GL_TEXTURE_BORDER_COLOR,neutral);
     glGenFramebuffers(1,&studio);
     glGenRenderbuffers(1,&studioColor); glGenRenderbuffers(1,&studioDepth);
     glGenVertexArrays(1,&backgroundVao);
@@ -292,6 +327,7 @@ Renderer::Renderer() {
 }
 
 Renderer::~Renderer() {
+    glDeleteTextures(1,&shirtPrint);
     glDeleteFramebuffers(1,&lightFramebuffer); glDeleteTextures(1,&lightDepth);
     glDeleteVertexArrays(1,&depthVao);
     glDeleteFramebuffers(1,&studio);
@@ -333,7 +369,9 @@ void Renderer::upload(const Mesh& mesh,const Simulation* sim,const std::vector<f
 }
 
 void Renderer::drawGarment(const Simulation& sim) {
-    auto& trim=boundaries.at(sim.item*3+sim.size);
+    const std::size_t trimIndex=sim.item*3+sim.size;
+    if(trimIndex>=boundaries.size()) boundaries.resize(trimIndex+1);
+    auto& trim=boundaries[trimIndex];
     if(trim.size()!=sim.cloth.positions.size()) {
         trim.assign(sim.restPositions.size(),.08f);
         std::map<std::pair<int,int>,int> counts;
@@ -368,6 +406,8 @@ void Renderer::drawGarment(const Simulation& sim) {
                       sim.restPositions.front().y;
     glUniform3f(tailoringLoc,cut,seamY,hipRadius);
     glUniform4f(colorLoc,item.color.x,item.color.y,item.color.z,textureStrength);
+    constexpr int frontCollar=lastRing+Simulation::ringSize/4;
+    glUniform1f(printTopLoc,product=="488247" ? sim.restPositions[frontCollar].y-.085f : 0.f);
     upload(sim.cloth,&sim,&trim);
 }
 
@@ -479,6 +519,9 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
     upload(body,nullptr,nullptr);
 
     glUniform1i(modeLoc,heatmap ? 3 : 2);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D,shirtPrint);
+    glActiveTexture(GL_TEXTURE0);
     if(other) drawGarment(*other);
     if(selected) drawGarment(*selected);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER,t.framebuffer);
