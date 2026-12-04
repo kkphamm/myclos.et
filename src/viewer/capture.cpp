@@ -17,6 +17,7 @@
 #include <iostream>
 #include <iomanip>
 #include <limits>
+#include <map>
 #include <optional>
 #include <iterator>
 #include <stdexcept>
@@ -69,21 +70,70 @@ void reportCloth(const Simulation& sim,const Mesh& mesh,const BodyMeasurements& 
         for(int i=0;i<ring;++i) cm+=100*length(points[row*ring+i]-points[row*ring+(i+1)%ring]);
         return cm;
     };
-    float hem=0,lowest=points.front().y;
-    for(int i=0;i<ring;++i) {
-        hem+=points[i].y/ring;
-        lowest=std::min(lowest,points[i].y);
+    const auto& rest=sim.restPositions;
+    const auto& faces=sim.cloth.triangles;
+    std::map<std::pair<int,int>,std::array<int,2>> edgeFaces;
+    for(int i=0;i<int(faces.size());++i) for(int k=0;k<3;++k) {
+        const auto& face=faces[i];
+        auto [entry,inserted]=edgeFaces.try_emplace(std::minmax(face[k],face[(k+1)%3]),std::array<int,2>{i,-1});
+        if(!inserted) entry->second[1]=i;
     }
+    auto normal=[&](const auto& vertices,int index) {
+        const auto& f=faces[index];
+        return cross(vertices[f[1]]-vertices[f[0]],vertices[f[2]]-vertices[f[0]]);
+    };
+    const bool pants=item.pants();
+    const auto& chart=item.sizes[sim.size];
+    constexpr int panelEnd=(Simulation::panelRows+1)*ring;
+    const float hemCenterZ=pants?0.f:(rest[0].z+rest[ring/2].z)*.5f;
+    float lowest=std::numeric_limits<float>::infinity(),hemCm=0;
+    float bendSquares=0,bendWeight=0;
+    std::array<float,2> hemHeight{},hemWeight{};
+    for(const auto& entry:edgeFaces) {
+        const int a=entry.first.first,b=entry.first.second;
+        const auto& adjacent=entry.second;
+        const float weight=length(rest[b]-rest[a]);
+        if(adjacent[1]>=0) {
+            // Changes in the angle between faces measure draped bends separately from drafted ones.
+            auto bend=[&](const auto& vertices) {
+                Vec3 axis=vertices[b]-vertices[a];
+                const float span=length(axis);
+                Vec3 n=normal(vertices,adjacent[0]),m=normal(vertices,adjacent[1]);
+                return span>1e-7f && length(n)>1e-9f && length(m)>1e-9f
+                    ? std::atan2(dot(cross(n,m),axis)/span,dot(n,m))
+                    : std::numeric_limits<float>::quiet_NaN();
+            };
+            const float angle=std::remainder(bend(points)-bend(rest),2*pi);
+            if(std::isfinite(angle)) {
+                bendSquares+=weight*angle*angle;
+                bendWeight+=weight;
+            }
+            continue;
+        }
+        // The first pants ring is the waistband. The other boundaries are the two leg openings.
+        const bool slitLip=chart.slitLengthCm>0 && b==panelEnd;
+        if(pants ? a<ring : a>=ring || (b>=ring && !slitLip)) continue;
+        const int side=(rest[a].z+rest[b].z)*.5f<hemCenterZ;
+        hemHeight[side]+=weight*(points[a].y+points[b].y)*.5f;
+        hemWeight[side]+=weight;
+        lowest=std::min({lowest,points[a].y,points[b].y});
+        hemCm+=100*length(points[a]-points[b]);
+    }
+    if(hemWeight[0]<=0 || hemWeight[1]<=0 || bendWeight<=0)
+        throw std::runtime_error("Incomplete cloth surface in fit report");
+    const float hem=(hemHeight[0]+hemHeight[1])/(hemWeight[0]+hemWeight[1]);
+    const float hemTilt=100*(hemHeight[0]/hemWeight[0]-hemHeight[1]/hemWeight[1]);
+    const float foldRms=180/pi*std::sqrt(bendSquares/bendWeight);
     const float nan=std::numeric_limits<float>::quiet_NaN();
     const float height=form.crown-form.sole,highHip=(form.hips.y+form.waist.y)*.5f;
-    const float hemTape=tapeCircumference(mesh,avatarRest(sim.masculine),hem);
-    const float bustOrHip=circumference(Simulation::measureRow);
-    const float hemCm=circumference(0);
-    const float waistCm=item.bottom()?circumference(Simulation::panelRows):nan;
+    const float hemTape=pants?nan:tapeCircumference(mesh,avatarRest(sim.masculine),hem);
+    const float bustOrHip=circumference(pants?Simulation::trouserHipRow:Simulation::measureRow);
+    const int waistRow=pants?0:Simulation::panelRows;
+    const float waistCm=item.bottom()?circumference(waistRow):nan;
     float waistbandY=nan;
     if(item.bottom()) {
         waistbandY=0;
-        for(int i=0;i<ring;++i) waistbandY+=points[Simulation::panelRows*ring+i].y/ring;
+        for(int i=0;i<ring;++i) waistbandY+=points[waistRow*ring+i].y/ring;
     }
     float shoulderGap=nan;
     int missingShoulders=0;
@@ -109,7 +159,7 @@ void reportCloth(const Simulation& sim,const Mesh& mesh,const BodyMeasurements& 
              <<(item.bottom()?nan:sim.backLengthCm(points))<<','<<100*waistbandY<<','
              <<100*(waistbandY-form.waist.y)<<','<<(item.bottom()?item.sizes[sim.size].waistCircCm:nan)<<','
              <<(item.bottom()?nan:sim.centerBackLengthCm(sim.restPositions))<<','
-             <<(item.bottom()?nan:sim.centerBackLengthCm(points))<<'\n';
+             <<(item.bottom()?nan:sim.centerBackLengthCm(points))<<','<<hemTilt<<','<<foldRms<<'\n';
 }
 } // namespace
 
@@ -132,11 +182,12 @@ void CaptureReplay::applyControls(Ui& ui) const {
     if(stage==10){ui.wear(9); ui.wear(7); ui.yaw=-.47f;}
     if(stage==11){ui.wear(10); ui.yaw=2.75f;}
     if(stage==12){ui.wear(3); ui.remove(0); ui.yaw=.30f;}
+    if(stage==13){ui.wear(8); ui.wear(6); ui.body.armAngle=maximumBody.armAngle;}
 }
 
 bool CaptureReplay::saveIfReady(bool previewsReady,int width,int height) {
     if(directory.empty() || ++renderedFrames<14 || !previewsReady) return false;
-    const char* names[]={"try-on","waist-edit","stretch","store","skirt","store-warm","mens-closet","mens-try-on","pants-only","empty-outfit","oversized-outfit","jogger-outfit","skirt-only"};
+    const char* names[]={"try-on","waist-edit","stretch","store","skirt","store-warm","mens-closet","mens-try-on","pants-only","empty-outfit","oversized-outfit","jogger-outfit","skirt-only","arm-lift"};
     const auto path=directory/(std::string(names[stage])+".png");
     saveFrame(path,width,height);
     std::cout<<"Captured "<<path.string()<<" ("<<width<<"x"<<height<<")\n";
@@ -157,11 +208,14 @@ void captureFitReport(const std::filesystem::path& directory,bool heroes) {
                          {"one-piece-ut-large-170",false,0,11,-1,2,170},
                          {"one-piece-ut-small-170",true,0,11,-1,0,170},
                          {"ribbed-tank-and-mermaid",false,0,0,3},
+                         {"crew-neck-and-denim-shorts",false,0,14,17},
+                         {"supima-tee-and-jorts",true,0,18,21},
                          {"airism-tank",false,2,1}};
     else for(bool male:{false,true}) for(int preset=0;preset<3;++preset) {
         scenarios.push_back({"dry-ex-tank",male,preset,5});
         scenarios.push_back({"dry-ex-tee",male,preset,6});
         scenarios.push_back({"airism-and-mermaid",male,preset,1,3});
+        scenarios.push_back({"oversized-and-wide-trousers",male,preset,7,9});
     }
     constexpr int medium=1;
     constexpr int width=600,height=800;
@@ -175,7 +229,8 @@ void captureFitReport(const std::filesystem::path& directory,bool heroes) {
                "cloth_chest_cm,chest_ease_cm,cloth_hip_cm,hip_ease_cm,cloth_waist_cm,waist_ease_cm,cloth_hem_cm,hem_ease_cm,"
                "max_shoulder_gap_cm,shoulder_points_off_body,min_cloth_vertex_to_body_mm,simulated_seconds,settled,"
                "chart_back_length_cm,rest_hps_to_hem_cm,draped_hps_to_hem_cm,waistband_y_cm,"
-               "waistband_above_waist_cm,chart_waist_cm,rest_center_back_cm,draped_center_back_cm\n";
+               "waistband_above_waist_cm,chart_waist_cm,rest_center_back_cm,draped_center_back_cm,"
+               "hem_tilt_cm,fold_rms_degrees\n";
     for(const auto& [outfit,male,preset,topItem,bottomItem,topSize,heightCm]:scenarios) {
         Body body=(male?masculinePresets:presets)[preset];
         if(heightCm>0) body.height=heightCm;
@@ -227,8 +282,8 @@ void captureFitReport(const std::filesystem::path& directory,bool heroes) {
 void captureSliderReport(const std::filesystem::path& directory) {
     struct Slider { const char* name; float Body::* member; };
     constexpr Slider fields[]={{"height",&Body::height},{"chest",&Body::chest},{"waist",&Body::waist},
-                               {"hips",&Body::hips},{"shoulders",&Body::shoulder}};
-    constexpr int width=480,height=720;
+                               {"hips",&Body::hips},{"shoulders",&Body::shoulder},{"arm-lift",&Body::armAngle}};
+    constexpr int height=720;
     std::filesystem::create_directories(directory);
     Renderer renderer;
     Target target;
@@ -238,7 +293,9 @@ void captureSliderReport(const std::filesystem::path& directory) {
         const auto skin=bodyMesh(body,male);
         const auto display=displayBodyMesh(skin,male,body.height);
         const auto contact=fittingContact(skin,male);
-        Simulation top(body,male?6:0,1,male,contact), bottom(body,male?8:2,1,male,contact);
+        const bool pose=field.member==&Body::armAngle;
+        const int width=pose?720:480;
+        Simulation top(body,male?6:pose?14:0,1,male,contact), bottom(body,male?8:2,1,male,contact);
         layerOutfit(top,bottom);
         for(int i=0;i<240;++i) {
             top.step(stepDt);

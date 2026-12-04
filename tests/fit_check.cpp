@@ -203,6 +203,70 @@ bool checkOutfits() {
     return passed;
 }
 
+bool checkArmEdits() {
+    bool passed=true;
+    for(bool male:{false,true}) {
+        const Body neutral=(male?masculinePresets:presets)[0];
+        Body raised=neutral;
+        raised.armAngle=maximumBody.armAngle;
+        const int item=male?6:14;
+        const auto neutralMesh=bodyMesh(neutral,male),raisedMesh=bodyMesh(raised,male);
+        auto reach=[](const Mesh& mesh) {
+            const auto& points=mesh.positions;
+            return std::max_element(points.begin(),points.end(),[](Vec3 a,Vec3 b){return a.x<b.x;})->x;
+        };
+        if(reach(raisedMesh)<reach(neutralMesh)+.05f) throw std::runtime_error("arm pose did not move the model");
+        const auto neutralContact=fittingContact(neutralMesh,male),raisedContact=fittingContact(raisedMesh,male);
+        const BodyTriangles neutralSurface(neutralMesh),raisedSurface(raisedMesh);
+        auto check=[&](Simulation& sim,const BodyTriangles& surface,const char* action) {
+            for(int frame=0;frame<120;++frame) sim.step(stepDt);
+            if(!finiteState(sim)) throw std::runtime_error("nonfinite cloth after arm pose change");
+            const Counts hit=surface.inspect(sim.cloth);
+            if(!hit.pairs && !hit.inside) return;
+            std::cerr<<items[item].name<<' '<<action<<": "<<hit.pairs<<" crossing pairs, "
+                     <<hit.inside<<" enclosed cloth vertices\n";
+            passed=false;
+        };
+
+        Simulation worn(neutral,item,1,male,neutralContact);
+        bool settled;
+        settle(worn,settled);
+        worn.updateBody(raised,raisedContact);
+        check(worn,raisedSurface,"after raising arms");
+        worn.updateBody(neutral,neutralContact);
+        check(worn,neutralSurface,"after lowering arms");
+
+        Simulation selected(raised,item,1,male,raisedContact);
+        check(selected,raisedSurface,"selected with arms raised");
+
+        // A slider drag applies many small pose edits. They must not walk the sleeves off the arm.
+        Simulation dragged(neutral,item,1,male,neutralContact);
+        settle(dragged,settled);
+        Body pose=neutral;
+        for(int angle=1;angle<=int(raised.armAngle);++angle) {
+            pose.armAngle=float(angle);
+            dragged.updateBody(pose);
+            for(int frame=0;frame<2;++frame) dragged.step(stepDt);
+        }
+        settle(dragged,settled);
+        settle(selected,settled);
+        float drift=0;
+        for(const auto& band:selected.limbs()) {
+            Vec3 offset{};
+            for(int j=band.first;j<band.first+band.count;++j) {
+                const Vec3 d=subtract(dragged.cloth.positions[j],selected.cloth.positions[j]);
+                offset={offset.x+d.x,offset.y+d.y,offset.z+d.z};
+            }
+            drift=std::max(drift,std::sqrt(dot(offset,offset))/band.count);
+        }
+        if(drift>.008f) {
+            std::cerr<<items[item].name<<" sleeve drifted "<<100*drift<<" cm while dragging the arm lift\n";
+            passed=false;
+        }
+    }
+    return passed;
+}
+
 bool checkEdits() {
     std::cout<<"model,product,waist_cm,chest_cm,step_after_edit,crossing_pairs,inside_cloth_vertices\n";
     bool passed=true;
@@ -229,7 +293,7 @@ bool checkEdits() {
             }
         }
     }
-    return passed;
+    return checkArmEdits() && passed;
 }
 }
 

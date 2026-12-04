@@ -30,10 +30,14 @@ struct Ui {
     } linkImport;
     float strength=1, direction=0, yaw=.30f, pitch=.025f, zoom=1;
     const std::array<Body,3>& modelPresets() const { return masculine?masculinePresets:presets; }
+    Body posedPreset(Body preset) const {
+        preset.armAngle=body.armAngle;
+        return preset;
+    }
     void setModel(bool male) {
         const auto& current=modelPresets();
-        for(size_t i=0;i<current.size();++i) if(body==current[i]) {
-            body=(male?masculinePresets:presets)[i];
+        for(size_t i=0;i<current.size();++i) if(body==posedPreset(current[i])) {
+            body=posedPreset((male?masculinePresets:presets)[i]);
             break;
         }
         masculine=male;

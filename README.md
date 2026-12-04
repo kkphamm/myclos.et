@@ -2,7 +2,7 @@
 
 An interactive 3D virtual try-on project for exploring how clothing sizes drape on adjustable body shapes. This repository contains the [proposal website](index.html) and the native app for the **UC Berkeley CS184 Fall 2026 Final Project**.
 
-A native fitting room built with C++17, OpenGL, GLFW, and Dear ImGui. Combine any of six tops with two skirts or three pairs of pants, or try a piece on its own. Compare S/M/L on either adjustable fitting model and view the finished-garment chart in inches or centimeters. [Size charts and product sources](CATALOG.md)
+A native fitting room built with C++17, OpenGL, GLFW, and Dear ImGui. Combine any of 13 tops with 11 bottoms, including skirts, trousers, and UNIQLO jorts, or try a piece on its own. Compare S/M/L on either adjustable fitting model and view the finished-garment chart in inches or centimeters. [Size charts and product sources](CATALOG.md)
 
 ![Trying on the Random Ribbed Tank Top](evidence/try-on.png)
 
@@ -30,7 +30,7 @@ cmake --build build --config Release --parallel
 
 Run the simulation checks with `ctest --test-dir build -C Release --output-on-failure`. To verify rendering and PNG capture, run `.\build\Release\mycloset.exe --capture build/windows-capture`.
 
-Use `--slider-report DIRECTORY` to render both ends of all five body sliders on both fitting figures. Each case includes front and side views at a fixed camera scale.
+Use `--slider-report DIRECTORY` to render both ends of the body measurement and arm lift sliders on both fitting figures. Each case includes front and side views at a fixed camera scale.
 
 ## Source layout
 
@@ -47,7 +47,7 @@ Use `--slider-report DIRECTORY` to render both ends of all five body sliders on 
 ## One-minute walkthrough
 
 1. Start with the Off White Random Ribbed Tank Top and Black Ultra Stretch Narrow Skirt. Use the **Top** and **Bottom** pickers in Try On to change either piece, or choose **None** to remove it. Each piece has its own size. Drag the figure to orbit. Scroll over the fitting view or use its − and + buttons to zoom. The inspector shows the selected piece’s measurements for S/M/L and links to the source.
-2. Drag Waist from 74 to 88 cm. Watch the same cloth move over the changing body. Select S and then L with the camera held in place.
+2. Drag Waist from 74 to 88 cm. Use **Arm lift** under **Fitting model** to raise both arms up to 35° from their default pose. Watch the cloth move with the model. Select S and then L with the camera held in place.
 3. Toggle **Relative stretch** to compare the same 0–30% color scale. Switch on **Wind** and change strength or direction.
 4. Open **Closet**, select **Women** or **Men**, and pick a garment. It replaces the matching top or bottom and keeps the other piece on the model. Change **Fitting model** independently of the collection. Reopening the same collection reuses its previews. **Reset** returns to the opening scene.
 5. Choose **Closet → Import link**, paste a UNIQLO US product link, and select **Fetch and try on**. For a new adult short-sleeve crew-neck tee, the app reads the storefront’s **Product Size** chart in centimeters, then drafts a regular or oversized model for S, M, and L. The mesh simulates fabric, wind, and stretch locally. The imported model uses the listing’s color, with graphic prints and details outside the published measurements approximated by the plain tee template. If a chart fails to load, **Enter measurements** accepts one row per size in back length, shoulder width, flat chest width, and sleeve length from center back order. Imported tees stay available for the session.
@@ -62,7 +62,7 @@ Tab and Shift-Tab move keyboard focus. Space activates focused buttons. Use arro
 
 ## Verification and replay
 
-Run from the implementation directory. The capture command renders the actual app through a hidden OpenGL window and writes thirteen PNGs to the chosen directory. It replays the body change, orbit, size switch, stretch and wind, the women's closet, the selected skirt, its cached previews, the men's closet and fitting, removing each layer, and three tee-and-trouser combinations. The capture and benchmark commands replace their named output files.
+Run from the implementation directory. The capture command renders the actual app through a hidden OpenGL window and writes fourteen PNGs to the chosen directory. It replays the body change, orbit, size switch, stretch and wind, the women's closet, the selected skirt, its cached previews, the men's closet and fitting, removing each layer, three tee-and-trouser combinations, and arm lift. The capture and benchmark commands replace their named output files.
 
 ```sh
 ctest --test-dir build --output-on-failure
@@ -74,22 +74,24 @@ build/mycloset_fit_check --outfits > evidence/outfit-check.csv
 build/mycloset.app/Contents/MacOS/mycloset --capture evidence
 ```
 
-The fit report records the three medium outfits on each of the six fitting presets. It writes one CSV row per garment layer and captures front, side, and back views of the same simulated state with wind off.
+The fit report records four scenes in size M on each of the six fitting presets, including the oversized tee with Wide Tapered Pants. It writes one CSV row per garment layer and captures 72 images across front, side, and back views of the same simulated states with wind off.
 
 ```sh
 mkdir -p build/fit-run
 build/mycloset.app/Contents/MacOS/mycloset --fit-report build/fit-run > build/fit-run/fit-report.csv
 ```
 
-Use `--hero-report` with a separate output directory for the four reference outfits. It captures the men's DRY-EX tank with Narrow Skirt, the DRY-EX tee, the Ribbed Tank with Mermaid Skirt, and the AIRism Seamless Tank on the Tall feminine preset.
+Use `--hero-report` with a separate output directory for the reference outfits and fixed-height ONE PIECE tee size comparison.
 
-The body tape measures the convex circumference of a horizontal mesh section and excludes the arms. High hip is midway between the waist and hip tape heights. The hem and chest measurements follow the cloth's actual edge and chest row. Shoulder gap is the maximum vertical clearance at the garment's supports. Minimum cloth clearance measures cloth vertices against body triangles. `nan` marks a measurement that does not apply or has no body section at that height. The mesh intersection tests also check cloth triangles between vertices.
+The body tape measures the convex circumference of a horizontal mesh section and excludes the arms. High hip is midway between the waist and hip tape heights. The hem and chest measurements follow the cloth's actual edge and chest row. For trousers and shorts, the hem measurement sums both cuff openings. Hem tilt is average front hem height minus average back hem height in centimeters. The fold measure is the root-mean-square change in angle between neighboring triangles from the rest pattern, weighted by shared edge length and reported in degrees.
+
+Shoulder gap is the maximum vertical clearance at the garment's supports. Minimum cloth clearance measures cloth vertices against body triangles. `nan` marks unavailable measurements, including hem ease for two-cuff garments. The mesh intersection tests also check cloth triangles between vertices.
 
 The report includes the high-point shoulder to hem tape on the rest pattern and the draped top. Layered settling is measured after both garments and their mutual contact are resolved. The Mermaid waistband height is measured against the body's waist tape level.
 
 ### Fit parameters
 
-- Set the tank strap widths and neckline depths, the AIRism hem rise, and the Mermaid flare and gathers in [`draftPanels`](src/simulation/pattern.cpp). The Mermaid skirt widens below the hip.
+- Set the tank strap widths and neckline depths, the AIRism hem rise, and the Mermaid flare and gathers in [`draftPanels`](src/simulation/pattern.cpp). The Mermaid skirt stays close through the thigh and flares near the knee.
 - Set sleeve ease and jogger rise, taper, and cuff gathers in [`limb_patterns.cpp`](src/simulation/limb_patterns.cpp).
 - Set lateral stretch and waistband strain limits in the spring setup in [`pattern.cpp`](src/simulation/pattern.cpp). Set damping and shoulder seating in [`cloth.cpp`](src/simulation/cloth.cpp).
 - Keep the rest measurements in the [UNIQLO catalog](CATALOG.md). Fitting the waistband changes the worn circumference at the measured waist.
@@ -105,12 +107,12 @@ build-headless/mycloset_bench build-headless/benchmark.csv
 
 ## What runs
 
-- Both fitting figures keep their authored Blender Studio A-pose. The viewer and cloth solver use the same adjustable skin surface, including the shoulders that support the straps. Body and cloth cast shadows on one another as the figure rotates. Measurement edits carry the cloth and its velocity onto the changed body. [Fitting models](assets/AVATAR.md)
-- Two garment panels share side-seam particles. The tank openings, strap widths and hem curves follow the individual styles. The bust ring measures twice the published flat chest width. Skirts use the published waist, hip and length. The T-shirts have sleeves sewn into both armholes. Dropped shoulders consume part of the published center-back-to-cuff length. Top lengths follow the fabric surface from back collar to hem. Trousers split at a shared crotch and each inside leg seam uses the published inseam. The straight ankle trousers have a pressed leg crease, the wide trousers carry more width through the knee, and the joggers gather above their cuffs. Tests check all 33 patterns against the product charts.
-- The CPU solver advances at 120 Hz. Hooke springs apply structural, shear, and bending forces to equal-mass particles. Damped Verlet integration is followed by five strain-limiting and body-contact passes. Tension-only constraints carry the fabric’s weight to its supports. The solver resolves contact at garment vertices, along edges, and at triangle centers. Friction damps fabric sliding on the mannequin. A spatial hash handles particle self-contact. Wind pressure depends on triangle orientation and varies with deterministic time-based gusts.
+- Both fitting figures start in their authored Blender Studio A-pose. The arm lift rotates both arms at the shoulders. The viewer and cloth solver use the same adjustable skin surface, including the shoulders that support the straps. Body and cloth cast shadows on one another as the figure rotates. Measurement and pose edits carry the cloth and its velocity onto the changed body. [Fitting models](assets/AVATAR.md)
+- Two garment panels share side-seam particles. The tank openings, strap widths and hem curves follow the individual styles. The bust ring measures twice the published flat chest width. Skirts use the published waist, hip and length. The T-shirts have sleeves sewn into both armholes. Dropped shoulders consume part of the published center-back-to-cuff length. Top lengths follow the fabric surface to the hem. Trousers and shorts split at a shared crotch and each inside leg seam uses the published inseam. The straight ankle trousers have a pressed leg crease, the wide tapered trousers carry more width through the knee, and the joggers gather above their cuffs. The chart checks exercise all 72 built-in style and size patterns.
+- The CPU solver advances at 120 Hz. Hooke springs apply structural, shear, and bending forces to equal-mass particles. Damped Verlet integration is followed by five strain-limiting and body-contact passes. Tension-only constraints carry the fabric’s weight to its supports. The solver resolves contact at garment vertices, along edges, and at triangle centers. Free cloth retains damped momentum, and body contact slows the cloth as it slides. A spatial hash handles particle self-contact. Wind pressure depends on triangle orientation and varies with deterministic time-based gusts.
 - The heatmap averages positive relative elongation on incident surface edges. It represents simulated strain. Point-contact approximations and attachment choices affect the readings, especially near straps and waistbands. Large deformations can still produce triangle intersections.
 - When two pieces are worn, the top hangs outside the waistband. Contact around the waist and hips uses the current draped skirt or trousers, and cloth near the arms is constrained by the fitted figure. The two garments keep separate sizes and simulation histories.
-- A background worker drapes the selected collection. OpenGL renders thumbnails on the main thread and refreshes them when the fitting model changes. The in-memory entries are scoped to the fitting model, five measurements, and garment size. Each entry retains cloth positions and Verlet history. The store checks the configuration again before accepting a completed background job.
+- A background worker drapes the selected collection. OpenGL renders thumbnails on the main thread and refreshes them when the fitting model changes. The in-memory entries are scoped to the fitting model, five measurements, arm lift, and garment size. Each entry retains cloth positions and Verlet history. The store checks the configuration again before accepting a completed background job.
 
 ## Read the experiment
 
@@ -124,7 +126,7 @@ Independent measurements on the visible masculine Classic form give a 98.93 cm c
 
 The independent fit check intersects garment triangles with the physical body mesh and checks for enclosed garment vertices. The archived prototype cleared 198 static fits across eleven styles in S/M/L on three presets for each model. Of these, 193 settled within six simulated seconds and five reached the time cap. All 230 archived frames sampled during measurement edits and wind also cleared the body. [Earlier fit comparison](evidence/fit-comparison.jpg) · [Static fits](evidence/fit-check.csv) · [Live measurement edits](evidence/fit-edits.csv)
 
-The outfit check exercises all 30 top–bottom combinations on both figures with independent clothing sizes. It checks both layers against the body and each other after dressing, under wind, and during a waist adjustment. [Outfit results](evidence/outfit-check.csv)
+The archived outfit check exercised 30 top–bottom combinations on both figures with independent clothing sizes. The current check loops over the built-in tops and bottoms. It checks both layers against the body and each other after dressing, under wind, and during a waist adjustment. [Archived outfit results](evidence/outfit-check.csv)
 
 ## Starting point
 

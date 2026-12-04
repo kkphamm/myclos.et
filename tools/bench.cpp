@@ -107,7 +107,8 @@ static void checkTrouserLegs(const std::vector<Vec3>& points,const GarmentSize& 
             if(y==inside->y) thigh=cuff;
         }
         require(std::abs(100*tape-chart.inseamCm)<.03f,"inside leg seam differs from chart");
-        require(std::abs(thigh-chart.thighFlatCm)<.03f && std::abs(cuff-chart.hemFlatCm)<.03f,"flat leg width differs from chart");
+        const float expectedCuff=chart.hemFlatCm>0?chart.hemFlatCm:chart.thighFlatCm;
+        require(std::abs(thigh-chart.thighFlatCm)<.03f && std::abs(cuff-expectedCuff)<.03f,"flat leg width differs from pattern measurements");
     }
 }
 
@@ -140,6 +141,8 @@ static void checkChartPattern(int item,int size) {
     if(style.bottom()) {
         require(std::abs(girth(top)-chart.waistCircCm)<.02f,"waist differs from size chart");
         require(std::abs(girth(landmark)-chart.hipCircCm)<.02f,"hip differs from size chart");
+        if(style.flaredHem)
+            require(girth(landmark*2/3)<chart.hipCircCm && girth(0)>1.3f*chart.hipCircCm,"mermaid flare starts too high or lacks hem sweep");
         if(chart.slitLengthCm>0) {
             size_t slitRows=pts.size()-(top+1)*ring;
             require(slitRows>0 && slitRows<landmark,"missing open back slit");
@@ -263,22 +266,31 @@ static void check() {
     float tailoredKnee=0,wideKnee=0,tailoredWaist=0,wideWaist=0;
     const auto model=masculinePresets[0];
     for(int i=0;i<int(items.size());++i) {
-        const auto cut=items[i].cut;
-        if(cut!=Cut::Trousers && cut!=Cut::WideTrousers) continue;
+        const std::string_view product=items[i].productId;
+        if(product!="452112" && product!="471934") continue;
         Simulation sim(model,i,1,true);
         bool settled=false; settle(sim,settled);
         float knee=rightLegWidthAt(sim.cloth,.00285f*model.height);
         float waist=sim.cloth.positions.front().y;
-        if(cut==Cut::Trousers) {tailoredKnee=knee; tailoredWaist=waist;}
+        if(product=="452112") {tailoredKnee=knee; tailoredWaist=waist;}
         else {wideKnee=knee; wideWaist=waist;}
     }
     require(wideKnee>tailoredKnee+.02f && wideWaist>tailoredWaist+.015f,
             "wide trousers lost their knee volume or high rise");
+    // A crew neck keeps a rounded front. When the front folds over, its centre drops below its neighbours into a V.
+    for(bool male:{false,true}) for(int i=0;i<int(items.size());++i) {
+        if(items[i].cut!=Cut::Tee) continue;
+        Simulation sim((male?masculinePresets:presets)[0],i,1,male);
+        bool settled=false; settle(sim,settled);
+        const auto& p=sim.cloth.positions;
+        const int front=Simulation::panelRows*Simulation::ringSize+Simulation::ringSize/4;
+        require(.5f*(p[front-1].y+p[front+1].y)-p[front].y<.008f,"crew neck folded into a V");
+    }
     const DrapeKey original{presets[0],1};
     require(original==DrapeKey{presets[0],1},"identical drape should be reused");
     require(!(original==DrapeKey{presets[0],2}),"size change reused stale drape");
     require(!(original==DrapeKey{presets[0],1,true}),"model change reused stale drape");
-    for(auto field:{&Body::height,&Body::chest,&Body::waist,&Body::hips,&Body::shoulder}){
+    for(auto field:{&Body::height,&Body::chest,&Body::waist,&Body::hips,&Body::shoulder,&Body::armAngle}){
         auto edited=original; edited.body.*field+=1;
         require(!(original==edited),"measurement change reused stale drape");
     }

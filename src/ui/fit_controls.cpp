@@ -175,6 +175,9 @@ void inspector(Ui& ui,float x,float width,float height) {
     ImGui::SameLine(0,5);
     if(choice("Masculine",ui.masculine,half)) ui.setModel(true);
     gap(5);
+    slider("Arm lift",ui.body.armAngle,minimumBody.armAngle,maximumBody.armAngle,"%.0f°");
+    ImGui::SetItemTooltip("Raise both arms from the default pose");
+    gap(5);
     const ImVec2 measurements=ImGui::GetCursorScreenPos();
     const float measurementsWidth=ImGui::GetContentRegionAvail().x;
     section("Body measurements");
@@ -184,7 +187,8 @@ void inspector(Ui& ui,float x,float width,float height) {
     const float segmentWidth=(ImGui::GetContentRegionAvail().x-10)/3;
     for(int i=0;i<3;++i) {
         if(i) ImGui::SameLine(0,5);
-        if(choice(presetNames[i],ui.body==ui.modelPresets()[i],segmentWidth)) ui.body=ui.modelPresets()[i];
+        const Body preset=ui.posedPreset(ui.modelPresets()[i]);
+        if(choice(presetNames[i],ui.body==preset,segmentWidth)) ui.body=preset;
     }
     gap(4);
     // The body stays in whole centimetres; inches only change the readout.

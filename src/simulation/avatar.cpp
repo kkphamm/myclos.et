@@ -80,6 +80,20 @@ AvatarRest unpack(const Sample (&samples)[vertices], const std::array<int,3> (&t
 }
 }
 
+ArmRotation::ArmRotation(Body body,float degrees)
+    : pivotX(body.shoulder*.004f),pivotY(body.height*.00825f),
+      sine(std::sin(degrees*cloth_math::pi/180.f)),cosine(std::cos(degrees*cloth_math::pi/180.f)) {}
+
+Vec3 ArmRotation::apply(Vec3 p,int side) const {
+    const float x=side*p.x-pivotX,y=p.y-pivotY;
+    return {side*(pivotX+cosine*x-sine*y),pivotY+sine*x+cosine*y,p.z};
+}
+
+Vec3 ArmRotation::blend(Vec3 p,float weight) const {
+    using namespace cloth_math;
+    return weight==0?p:p+(apply(p,p.x<0?-1:1)-p)*weight;
+}
+
 float fittedHeightAt(float y,float sourceHeight,float targetHeight) {
     const float h=y/sourceHeight;
     const float head=cloth_math::smoothBetween(.835f,.90f,h);
@@ -133,6 +147,11 @@ Mesh bodyMesh(Body body,bool masculine) {
         waist*=body.waist/fitted.waist.cm;
         chest*=body.chest/fitted.chest.cm;
         shoulder+=(body.shoulder-fitted.shoulderWidthCm)*.005f;
+    }
+    if(body.armAngle!=0) {
+        const ArmRotation pose(body,body.armAngle);
+        for(size_t i=0;i<mesh.positions.size();++i)
+            mesh.positions[i]=pose.blend(mesh.positions[i],rest.limbWeights[i][0]);
     }
     return mesh;
 }

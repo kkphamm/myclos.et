@@ -45,7 +45,8 @@ void Simulation::addSleeve(std::vector<int> hole,int side) {
     const float radius=circumference/ellipsePerimeter(n,cuffDepth);
     Vec3 cuff{origin.x+side*.44f*sleeve,0,origin.z+.008f};
     float dx=cuff.x+side*radius-shoulder.x, dz=cuff.z-shoulder.z;
-    const float tilt=.26f*radius;
+    // Pitch the cuff with the hanging arm while preserving the outer sleeve tape.
+    const float tilt=.50f*radius;
     cuff.y=shoulder.y-std::sqrt(std::max(0.f,sleeve*sleeve-dx*dx-dz*dz))-tilt;
     for(int r=1;r<=9;++r) {
         float t=r/9.f;
@@ -63,9 +64,12 @@ void Simulation::addSleeve(std::vector<int> hole,int side) {
 void Simulation::draftTrousers() {
     const auto& design=*garment;
     const auto& d=design.sizes[size];
-    constexpr int n=ringSize,legCols=n/2, hipRow=trouserHipRow, forkRow=11, legRows=27;
+    constexpr int n=ringSize,legCols=n/2, hipRow=trouserHipRow, forkRow=11;
     const float waist=.01f*d.waistCircCm, hip=.01f*d.hipCircCm;
-    const float thigh=.02f*d.thighFlatCm, cuff=.02f*d.hemFlatCm, inseam=.01f*d.inseamCm;
+    const float thigh=.02f*d.thighFlatCm, inseam=.01f*d.inseamCm;
+    // shortcut: use a straight leg for unpublished cuff widths until an actual hem tape is available.
+    const float cuff=d.hemFlatCm>0?.02f*d.hemFlatCm:thigh;
+    const int legRows=std::clamp(int(std::ceil(inseam/.02f)),4,27);
     const float waistY=1.70f*design.supportFraction();
     // These charts omit rise. Draft it from the hip ease and hold it fixed when the wearer changes.
     const bool wide=design.cut==Cut::WideTrousers, jogger=design.cut==Cut::Joggers;
@@ -98,7 +102,8 @@ void Simulation::draftTrousers() {
             float a=2*pi*c/n;
             float t=std::min(1.f,float(row)/hipRow);
             float radius=(waist+(hip-waist)*t*(2-t))/hipUnit;
-            Vec3 p{-radius*std::cos(a),waistY-.13f*t,hipDepth*radius*std::sin(a)};
+            const float rearRise=.020f*std::max(0.f,-std::sin(a));
+            Vec3 p{-radius*std::cos(a),waistY-.13f*t+rearRise,hipDepth*radius*std::sin(a)};
             if(row>hipRow) {
                 float s=float(row-hipRow)/(forkRow-hipRow);
                 p=p*(1-s)+fork(c)*s;
@@ -126,7 +131,7 @@ void Simulation::draftTrousers() {
                 girth+=.085f*t*ankle*ankle*(3-2*ankle);
             }
             float rx=girth/legUnit;
-            Vec3 center{side*(thighRadius*(1-t)+.116f*t),0,0};
+            Vec3 center{side*std::max(rx+.004f*t,blend(thighRadius,.116f,t)),0,0};
             float innerX=center.x-side*rx, step=inseam/legRows;
             // Walk the actual inside seam. Its diagonal sections consume material length too.
             center.y=inner.y-std::sqrt(std::max(0.f,step*step-(innerX-inner.x)*(innerX-inner.x)));

@@ -39,6 +39,13 @@ Simulation::Simulation(Body b,int itemIndex,int sizeIndex,bool male,const BodyCo
     : body(b),item(itemIndex),size(sizeIndex),masculine(male),garment(nullptr),contact(fitted) {
     if(item<0||item>=int(items.size())||size<0||size>2) throw std::invalid_argument("Invalid garment or size");
     garment=&items[item];
+    const Body posed=b;
+    if(!garment->bottom() && b.armAngle!=0) {
+        // Draft and seat the top on the neutral arm before carrying it into the pose.
+        b.armAngle=0;
+        body=b;
+        contact=fittingContact(bodyMesh(b,male),male);
+    }
     if(garment->pants()) draftTrousers();
     else draftPanels();
     const auto& design=*garment;
@@ -105,10 +112,9 @@ Simulation::Simulation(Body b,int itemIndex,int sizeIndex,bool male,const BodyCo
             if(anchor>=0) tethers.push_back({i,anchor,limit});
         }
     }
-    const float sewn=design.tee()?.980f:seamless?.970f:.981f;
     for(const auto& tape:backTapes) for(size_t k=1;k<tape.size();++k) {
         const int a=tape[k-1],b=tape[k];
-        if(!anchored[b]) tethers.push_back({b,a,sewn*length(restPositions[b]-restPositions[a])});
+        if(!anchored[b]) tethers.push_back({b,a,length(restPositions[b]-restPositions[a])});
     }
     stretch.resize(previous.size()); forces.resize(previous.size());
     inverseEdgeCount.resize(previous.size());
@@ -116,6 +122,7 @@ Simulation::Simulation(Body b,int itemIndex,int sizeIndex,bool male,const BodyCo
     for(auto& count:inverseEdgeCount) count=1.f/std::max(1.f,count);
     gridHeads.resize(4096); gridNext.resize(previous.size());
     updateAnchors();
+    if(!(posed==b)) updateBody(posed,fitted);
 }
 
 void Simulation::addQuad(int a,int b,int c,int d) {
@@ -200,12 +207,10 @@ void Simulation::draftPanels() {
                     depth=hipDepth+(lengthM-hipDepth-slitM)*float(hipRow-row)/(hipRow-slitTop);
                 float t=(depth-hipDepth)/(lengthM-hipDepth);
                 girth=hipM*(1.f-.035f*t);
-                if(design.flaredHem) {
-                    girth=hipM*(1.f+.36f*std::pow(t,1.22f));
-                }
+                if(design.flaredHem) girth+=hipM*.395f*smoothBetween(.47f,1.f,t);
             }
             if(design.flaredHem)
-                fold=smoothBetween(0,.050f,depth)*(.012f+.010f*depth/lengthM)*
+                fold=smoothBetween(hipDepth,hipDepth+.45f*(lengthM-hipDepth),depth)*(.012f+.010f*depth/lengthM)*
                     (.72f*std::cos(9*a+.3f)+.28f*std::cos(5*a));
             skirtGirth=girth;
             float radius=girth/ellipse;
@@ -218,6 +223,7 @@ void Simulation::draftPanels() {
             // The ribbed tank has a modest shirttail hem that rises at each side seam.
             const float hemRise=ribbed?.024f:(racerback?.047f:0.f);
             float bottom=hem+hemRise*std::pow(std::abs(sx),6.f);
+            if(tee) bottom+=.012f*std::pow(std::max(0.f,cz),2.f);
             float y=row<=bustRow ? bottom+(bustHeight-bottom)*float(row)/bustRow
                                  : bustHeight+(top-bustHeight)*float(row-bustRow)/(rows-bustRow);
             const float centerZ=-.012f+.014f*smoothBetween(.53f,.62f,y)+.007f*smoothBetween(.65f,.715f,y)-.014f*smoothBetween(.736f,.806f,y);
@@ -344,9 +350,8 @@ void Simulation::draftPanels() {
                                           : patternHeight*(shoulder-.012f*outwards);
                     p.y+=(crown-mid.y)*std::sin(pi*t);
                     bridge[j][k]=int(cloth.positions.size()); cloth.positions.push_back(p);
-                    if(tee && j==across/2 && std::abs(p.x)<.165f) anchorIndices.push_back(bridge[j][k]);
+                    if(j==across/2 && (!tee || std::abs(p.x)<.165f)) anchorIndices.push_back(bridge[j][k]);
                 }
-                if(!tee) anchorIndices.push_back(bridge[j][k]);
             }
             for(int j=0;j<across;++j) for(int k=0;k+1<columns;++k)
                 addQuad(bridge[j][k],bridge[j][k+1],bridge[j+1][k+1],bridge[j+1][k]);
@@ -383,15 +388,20 @@ void Simulation::draftPanels() {
         for(int i=0;i<bustRow*perimeter;++i) cloth.positions[i].y+=high*hemWeight(i);
     }
     auto brace=[&](int a,int b,float k) { springs.push_back({a,b,0,k,false}); };
+    // A crew neck's rib band holds its curve. Plain jersey bending lets the front fold over into a V.
+    auto neckband=[&](int r,int c) {
+        return tee && r>=rows-3 && std::min(c%halfCols,halfCols-c%halfCols)>=inner;
+    };
+    const float neckBending=.70f;
     for(int r=0;r<=rows;++r) for(int c=0;c<perimeter;++c) {
         if(r<rows) brace(panelVertex(r,c,c),panelVertex(r+1,c+1,c),.40f);
         if(r+2<=rows) {
-            brace(id(r,c),id(r+2,c),.060f);
+            brace(id(r,c),id(r+2,c),neckband(r,c)?neckBending:.060f);
             if(r<slitTop && c==backColumn)
                 brace(panelVertex(r,c,c),panelVertex(r+2,c,c),.045f);
         }
         if(r>=slitTop || c+1!=backColumn)
-            brace(panelVertex(r,c,c),panelVertex(r,c+2,c),.060f);
+            brace(panelVertex(r,c,c),panelVertex(r,c+2,c),neckband(r,c) && neckband(r,c+2)?neckBending:.060f);
     }
 }
 } // namespace closet

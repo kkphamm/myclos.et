@@ -5,10 +5,13 @@
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
-#include <string_view>
 
 namespace closet {
 using namespace cloth_math;
+namespace {
+// Leave room for the skin between sampled points on a cloth edge or face.
+constexpr float surfaceGap=clearance+.0023f;
+}
 
 Vec3 Simulation::projectCloth(Vec3 p,float gap) const {
     const auto& design=*garment;
@@ -37,7 +40,14 @@ void Simulation::updateBody(Body b,const BodyContact& fitted) {
     const float beforeOffset=supportOffset(body,contact);
     const float lift=supportOffset(b,fitted)-beforeOffset;
     const auto& design=*garment;
-    for(const auto& band:limbBands) {
+    // The limb tables slice the body horizontally and misplace a raised arm.
+    // Tops on a posed body follow the same weighted arm rotation as the skin instead.
+    const bool posed=!design.bottom() && (body.armAngle!=0 || b.armAngle!=0);
+    // Weights are first needed while the body is still neutral: a top built posed is drafted neutral first.
+    if(posed && armWeight.empty()) computeArmWeights(bodyMesh(body,masculine));
+    const ArmRotation unpose(body,-body.armAngle),wasPosed(body,body.armAngle),nowPosed(b,b.armAngle);
+    // ponytail: posed sleeves skip the limb-centre refit, so arm shape edits with raised arms rely on contact alone.
+    if(!posed) for(const auto& band:limbBands) {
         Vec3 base=band.center; base.y+=beforeOffset;
         Vec3 before=contact.limbCenter(base.y,band.side,!design.pants(),base);
         Vec3 after=fitted.limbCenter(base.y+lift,band.side,!design.pants(),base);
@@ -50,12 +60,40 @@ void Simulation::updateBody(Body b,const BodyContact& fitted) {
     body=b;
     contact=fitted;
     for(size_t i=0;i<cloth.positions.size();++i) if(!anchored[i]) {
-        Vec3 before=cloth.positions[i],p=before;
+        const Vec3 start=cloth.positions[i];
+        Vec3 p=start;
         p.y+=lift;
+        if(posed) {
+            // Add only the change in the skin's pose. Re-posing a partly weighted point is not an exact
+            // inverse, so composing unpose and pose would pull the cloth toward the shoulder on every edit.
+            const Vec3 neutral=unpose.blend(start,armWeight[i]);
+            const Vec3 moved=neutral+Vec3{0,lift,0};
+            p=start+nowPosed.blend(moved,armWeight[i])-wasPosed.blend(neutral,armWeight[i]);
+        }
         cloth.positions[i]=projectCloth(p,clearance);
-        previous[i]=previous[i]+(cloth.positions[i]-before);
+        previous[i]=previous[i]+(cloth.positions[i]-start);
     }
     updateAnchors();
+}
+
+void Simulation::computeArmWeights(const Mesh& skin) {
+    const auto& weights=avatarRest(masculine).limbWeights;
+    // ponytail: brute-force nearest skin vertex, once per garment; use the contact grid if construction time matters.
+    auto nearest=[&](Vec3 p,bool armOnly) {
+        float best=std::numeric_limits<float>::infinity(),weight=0;
+        for(size_t j=0;j<skin.positions.size();++j) {
+            if(armOnly && weights[j][0]==0) continue;
+            const Vec3 d=skin.positions[j]-p;
+            const float d2=dot(d,d);
+            if(d2<best) {best=d2; weight=weights[j][0];}
+        }
+        return weight;
+    };
+    std::vector<bool> sleeve(cloth.positions.size());
+    for(const auto& band:limbBands) for(int j=band.first;j<band.first+band.count;++j) sleeve[j]=true;
+    armWeight.resize(cloth.positions.size());
+    // A loose under-sleeve can sit nearer the torso than its own arm, so sleeves only sample arm skin.
+    for(size_t i=0;i<armWeight.size();++i) armWeight[i]=nearest(cloth.positions[i],sleeve[i]);
 }
 
 void Simulation::updateAnchors() {
@@ -66,8 +104,9 @@ void Simulation::updateAnchors() {
         Vec3 p=restPositions[i];
         if(design.bottom()) {
             p.y+=offset;
-            p=contact.dress(p,clearance,0,design.elasticWaist());
-            p=contact.project(p,clearance);
+            const float gap=design.elasticWaist()?surfaceGap:clearance;
+            p=contact.dress(p,gap,0,design.elasticWaist());
+            p=contact.project(p,gap);
         } else {
             if(design.tee()) p.x*=body.shoulder/40.f;
             else p.x+=std::copysign(1.f,p.x)*.002f*(body.shoulder-40.f);
@@ -141,12 +180,29 @@ void Simulation::step(float dt,float wind,float direction) {
             for(int i:tri) forces[i]=forces[i]+acceleration;
         }
     }
-    const float damping=std::exp(-8.f*dt);
+    const float damping=std::exp(-60.f*dt);
     for(int i=0;i<int(p.size());++i) {
         if(anchored[i]) continue;
         Vec3 before=p[i]; p[i]=p[i]+(p[i]-previous[i])*damping+forces[i]*(dt*dt); previous[i]=before;
     }
-    const float calmRelaxation=std::string_view(garment->productId)=="437410"?.20f:.15f;
+    // Guide tank panels through the arm gap before resolving edge and triangle contact.
+    const float support=.01f*(body.height-170.f)*garment->supportFraction();
+    for(int i:armholePanels) {
+        if(anchored[i]) continue;
+        Vec3 fit=restPositions[i];
+        fit.y+=support;
+        const float shoulder=.00845f*body.height-.55f*std::max(0.f,std::abs(fit.x)-.105f);
+        const float ceiling=std::min(fit.y+.015f,shoulder);
+        const float side=i%ringSize<ringSize/2?1.f:-1.f;
+        const float depth=side*fit.z+.023f+.005f*(panelRows-i/ringSize);
+        if(p[i].y<=ceiling && side*p[i].z<=depth) continue;
+        Vec3 seated=p[i];
+        seated.x=std::clamp(seated.x,fit.x-.024f,fit.x+.024f);
+        seated.y=std::min(seated.y,ceiling);
+        seated.z=side*std::min(side*seated.z,depth);
+        seated.z=contact.panelDepth(seated,side,clearance+.0015f);
+        p[i]=projectCloth(seated,clearance);
+    }
     // Hooke springs act throughout the elastic range; five strain-limiting passes stabilize larger excursions.
     for(int pass=0;pass<5;++pass) {
         for(const auto& s:springs){
@@ -166,24 +222,12 @@ void Simulation::step(float dt,float wind,float direction) {
                 p[tether.particle]=p[tether.anchor]+offset*(tether.length/std::sqrt(squared));
         }
         if(pass==3) selfContact();
-        if(pass==4 && !wind) {
-            // Dampen competing constraints before the final surface contact pass.
-            const float relax=elapsed<.35?.62f:calmRelaxation;
-            for(int i=0;i<int(p.size());++i) if(!anchored[i]) {
-                Vec3 delta=p[i]-previous[i];
-                const Vec3 touch=projectCloth(previous[i],clearance+.0005f)-previous[i];
-                if(dot(delta,delta)<.0016f*.0016f && dot(touch,touch)>1e-10f) delta={};
-                p[i]=previous[i]+delta*relax;
-            }
-        }
         if(pass>=3) {
-            // Reserve interpolation error between the points sampled along a surface primitive.
-            constexpr float surfaceGap=clearance+.0023f;
             // An edge can cut the shoulder cap even when both endpoints clear it.
             for(const auto& s:springs) if(s.surface) {
                 // A small armhole can stretch over the axilla and needs samples along its worn length.
                 const float span=std::max(s.rest,length(p[s.a]-p[s.b]));
-                int intervals=std::clamp(int(std::ceil(span/.007f)),3,18);
+                int intervals=std::clamp(int(std::ceil(span/.005f)),3,24);
                 for(int k=1;k<intervals;++k) {
                     float t=float(k)/intervals;
                     Vec3 sample=p[s.a]*(1-t)+p[s.b]*t;
@@ -211,34 +255,11 @@ void Simulation::step(float dt,float wind,float direction) {
         }
         for(int i=0;i<int(p.size());++i) if(!anchored[i]) p[i]=projectCloth(p[i],clearance);
     }
-    // Keep the upper panel below the shoulder when contact pushes from the armpit.
-    const float support=.01f*(body.height-170.f)*garment->supportFraction();
-    float reseatMotion=0;
-    for(int i:armholePanels) {
-        if(anchored[i]) continue;
-        Vec3 fit=restPositions[i];
-        fit.y+=support;
-        const float shoulder=.00845f*body.height-.55f*std::max(0.f,std::abs(fit.x)-.105f);
-        const float ceiling=std::min(fit.y+.015f,shoulder);
-        const float side=i%ringSize<ringSize/2?1.f:-1.f;
-        const float depth=side*fit.z+.023f+.005f*(panelRows-i/ringSize);
-        if(p[i].y<=ceiling && side*p[i].z<=depth) continue;
-        Vec3 seated=p[i];
-        seated.x=std::clamp(seated.x,fit.x-.024f,fit.x+.024f);
-        seated.y=std::min(seated.y,ceiling);
-        seated.z=side*std::min(side*seated.z,depth);
-        seated.z=contact.panelDepth(seated,side,clearance+.0015f);
-        p[i]=projectCloth(seated,clearance);
-        const Vec3 displacement=p[i]-previous[i];
-        reseatMotion+=dot(displacement,displacement);
-        previous[i]=p[i];
-    }
-    const float priorSpeed=rmsSpeed;
-    elapsed+=dt; rmsSpeed=reseatMotion; insideCount=0; maxPenetration=0;
+    elapsed+=dt; rmsSpeed=0; insideCount=0; maxPenetration=0;
     const float slip=std::exp(-84.f*dt);
     for(int i=0;i<int(p.size());++i) {
         Vec3 v=p[i]-previous[i];
-        Vec3 touch=projectCloth(p[i],clearance+.0005f)-p[i];
+        Vec3 touch=projectCloth(p[i],surfaceGap+.0005f)-p[i];
         float gap=length(touch);
         if(gap>1e-5f) {
             // Friction damps sliding at the mannequin surface; free fabric retains its momentum.
@@ -251,8 +272,6 @@ void Simulation::step(float dt,float wind,float direction) {
         rmsSpeed+=dot(v,v);
     }
     rmsSpeed=std::sqrt(rmsSpeed/p.size())/dt;
-    if(!wind && rmsSpeed<priorSpeed && priorSpeed>earlierSpeed) previous=p;
-    earlierSpeed=priorSpeed;
     updateStretch();
 }
 
