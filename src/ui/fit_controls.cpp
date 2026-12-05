@@ -210,6 +210,10 @@ void inspector(Ui& ui,float x,float width,float height) {
             slider("Direction",degrees,-180,180,"%.0f deg");
             ui.direction=degrees/57.2957795f;
         }
+        rule();
+        section("View");
+        toggle("Wireframe",ui.wireframe);
+        toggle("Turntable",ui.turntable);
     }
     ImGui::EndChild();
     ImGui::PopStyleVar();

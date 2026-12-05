@@ -5,7 +5,7 @@
 namespace closet {
 struct Camera {
     float yaw=0.30f, pitch=0.025f, zoom=1.0f;
-    bool productView=false;
+    bool productView=false, wireframe=false;
 };
 struct Target {
     unsigned texture=0, framebuffer=0, depth=0;

@@ -61,4 +61,7 @@ private:
     void updateStretch();
 };
 void layerOutfit(Simulation& top, Simulation& bottom);
+// Light random gusting around a base wind: smooth noise in t (seconds), the same on every run.
+struct Gust { float strength, direction; };
+Gust windGust(double t, float strength, float direction);
 }

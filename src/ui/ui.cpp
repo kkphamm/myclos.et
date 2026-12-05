@@ -95,9 +95,15 @@ bool navButton(const char* text,Icon glyph,float x,float width,bool selected) {
     auto* dl=ImGui::GetWindowDrawList();
     if(selected || hovered) dl->AddRectFilled(p,end,selected?pale:IM_COL32(82,54,71,255),7);
     ImU32 color=selected?wine:paper;
-    float left=x+(width-measure(bold,17,text)-24)*.5f;
-    icon(dl,{left,23},glyph,color,.9f);
-    label(dl,{left+24,21},bold,17,color,text);
+    // Center the icon's drawn strokes and the label's capital letters on the button's midline.
+    constexpr float size=17,scale=.9f;
+    const float mid=(p.y+end.y)*.5f,k=size/bold->FontSize;
+    const ImFontGlyph* cap=bold->FindGlyph('H');
+    const float textY=mid-(cap->Y0+cap->Y1)*.5f*k;
+    const float glyphMid=glyph==Icon::Grid?8.75f:glyph==Icon::Reset?9.55f:9.2f;
+    float left=x+(width-measure(bold,size,text)-24)*.5f;
+    icon(dl,{left,mid-glyphMid*scale},glyph,color,scale);
+    label(dl,{left+24,textY},bold,size,color,text);
     focusOutline(dl,p,end,7);
     return clicked;
 }

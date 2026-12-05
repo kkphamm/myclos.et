@@ -516,6 +516,8 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
     glBindVertexArray(vao); glBindBuffer(GL_ARRAY_BUFFER,vbo);
     glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL);
     glUniform1i(modeLoc,1);
+    // Wireframe applies to the body and cloth only; the backdrop and shadow map stay filled.
+    if(cam.wireframe) glPolygonMode(GL_FRONT_AND_BACK,GL_LINE);
     upload(body,nullptr,nullptr);
 
     glUniform1i(modeLoc,heatmap ? 3 : 2);
@@ -524,6 +526,7 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
     glActiveTexture(GL_TEXTURE0);
     if(other) drawGarment(*other);
     if(selected) drawGarment(*selected);
+    glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER,t.framebuffer);
     glBlitFramebuffer(0,0,width,height,0,0,width,height,GL_COLOR_BUFFER_BIT,GL_NEAREST);
 }

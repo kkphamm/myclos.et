@@ -65,7 +65,7 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
         return DrapeKey{form.key.body,ui.garmentSizes[items[item].bottom()],form.key.masculine};
     };
     std::future<Simulation> job;
-    double previousTime=glfwGetTime(), accumulator=0;
+    double previousTime=glfwGetTime(), accumulator=0, windClock=0;
     auto storeStart=Clock::now();
     bool timingStore=false, previousStore=false;
     CaptureReplay capture(captures);
@@ -157,7 +157,10 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
         previousTime=now;
         if(ui.store) accumulator=0;
         while(accumulator>=stepDt){
-            for(auto& sim:outfit) if(sim) sim->step(stepDt,ui.wind?ui.strength:0,ui.direction);
+            // One gust clock drives both layers so the top and bottom move together.
+            const Gust gust=windGust(windClock,ui.strength,ui.direction);
+            for(auto& sim:outfit) if(sim) sim->step(stepDt,ui.wind?gust.strength:0,gust.direction);
+            windClock+=stepDt;
             if(outfit[0] && outfit[1]) layerOutfit(*outfit[0],*outfit[1]);
             accumulator-=stepDt;
         }
@@ -169,7 +172,7 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
             auto layer=[&](int slot) -> const Simulation* { return outfit[slot] ? &*outfit[slot] : nullptr; };
             renderer.draw(scene,std::max(1,int(size[0]*io.DisplayFramebufferScale.x)),
                            std::max(1,int(size[1]*io.DisplayFramebufferScale.y)),
-                           form.display,body.height,layer(ui.slot),layer(1-ui.slot),{ui.yaw,ui.pitch,ui.zoom},ui.heatmap);
+                           form.display,body.height,layer(ui.slot),layer(1-ui.slot),{ui.yaw,ui.pitch,ui.zoom,false,ui.wireframe},ui.heatmap);
         }
         drawUi(ui,scene.texture,thumbs);
         ImGui::Render();

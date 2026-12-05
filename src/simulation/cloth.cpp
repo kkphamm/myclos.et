@@ -11,6 +11,27 @@ using namespace cloth_math;
 namespace {
 // Leave room for the skin between sampled points on a cloth edge or face.
 constexpr float surfaceGap=clearance+.0023f;
+
+// Smooth 1D value noise in [0,1] from hashed integer knots.
+float valueNoise(double t) {
+    auto knot=[](std::int64_t i) {
+        std::uint32_t h=std::uint32_t(i)*747796405u+2891336453u;
+        h=((h>>((h>>28)+4))^h)*277803737u;
+        return float((h>>22)^h)/4294967295.f;
+    };
+    const double cell=std::floor(t);
+    const auto i=std::int64_t(cell);
+    float f=float(t-cell); f=f*f*(3-2*f);
+    return knot(i)+(knot(i+1)-knot(i))*f;
+}
+}
+
+Gust windGust(double t,float strength,float direction) {
+    // Slow swells, squared so strong gusts are rarer, plus a little flutter. Mean stays near 1x.
+    const float swell=valueNoise(.6*t), flutter=valueNoise(2.3*t+17)-.5f;
+    const float scale=.75f+.9f*swell*swell+.15f*flutter;
+    // Let the heading wander by up to about 9 degrees either side.
+    return {strength*scale,direction+.32f*(valueNoise(.35*t+53)-.5f)};
 }
 
 Vec3 Simulation::projectCloth(Vec3 p,float gap) const {
@@ -168,7 +189,6 @@ void Simulation::step(float dt,float wind,float direction) {
     }
     if(wind!=0) {
         Vec3 flow={std::cos(direction),.12f,std::sin(direction)};
-        float gust=(1.f+.24f*std::sin(3.5*elapsed)+.13f*std::sin(6.3*elapsed+.8))*wind;
         for(auto tri:cloth.triangles) {
             Vec3 normal=cross(p[tri[1]]-p[tri[0]],p[tri[2]]-p[tri[0]]);
             float area=length(normal);
@@ -176,7 +196,7 @@ void Simulation::step(float dt,float wind,float direction) {
             float pressure=dot(normal,flow)/area;
             // Lump the triangle pressure across its vertices. Rest-area scaling approximates local mass.
             float restArea=length(cross(restPositions[tri[1]]-restPositions[tri[0]],restPositions[tri[2]]-restPositions[tri[0]]));
-            Vec3 acceleration=normal*(gust*pressure*std::abs(pressure)*2.f/std::max(restArea,1e-8f));
+            Vec3 acceleration=normal*(wind*pressure*std::abs(pressure)*2.f/std::max(restArea,1e-8f));
             for(int i:tri) forces[i]=forces[i]+acceleration;
         }
     }
