@@ -1,12 +1,19 @@
 #include "ui_internal.hpp"
 #include <algorithm>
+#include <cmath>
 #include <filesystem>
 #ifdef _WIN32
 #include <windows.h>
 #endif
 
 namespace closet::ui_detail {
-ImFont *sans, *bold, *serif, *italic;
+ImFont *sans, *bold, *serif, *italic, *mono, *buttonFont;
+
+namespace {
+const unsigned char instrumentSans[]={
+#include "instrument-sans.inc"
+};
+}
 
 namespace {
 constexpr ImU32 shell=IM_COL32(249,246,242,255);
@@ -32,15 +39,35 @@ void focusOutline(ImDrawList* dl,ImVec2 a,ImVec2 b,float rounding) {
         dl->AddRect({a.x+2,a.y+2},{b.x-2,b.y-2},IM_COL32(172,105,141,255),rounding,0,2);
 }
 bool choice(const char* text,bool selected,float width,float height) {
-    ImGui::PushStyleColor(ImGuiCol_Button,rgba(selected?wine:shell));
-    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,rgba(selected?wine:tint));
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,corner);
+    ImGui::PushFont(buttonFont);
+    ImGui::PushStyleColor(ImGuiCol_Button,rgba(selected?wine:paper));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered,rgba(selected?wine:pale));
     ImGui::PushStyleColor(ImGuiCol_ButtonActive,rgba(wine));
-    ImGui::PushStyleColor(ImGuiCol_Text,rgba(selected?white:ink));
-    ImGui::PushStyleColor(ImGuiCol_Border,rgba(selected?wine:line));
+    ImGui::PushStyleColor(ImGuiCol_Text,rgba(selected?white:wine));
+    ImGui::PushStyleColor(ImGuiCol_Border,rgba(selected?wine:tint));
     bool clicked=ImGui::Button(text,{width,height});
     if(ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     ImGui::PopStyleColor(5);
+    ImGui::PopFont();
+    ImGui::PopStyleVar();
     return clicked;
+}
+
+float tracked(ImDrawList* dl,ImVec2 p,ImFont* f,float size,ImU32 color,const char* text,float spacing) {
+    float x=p.x;
+    for(const char* c=text;*c;) {
+        const char* next=c+1;
+        while((static_cast<unsigned char>(*next)&0xC0)==0x80) ++next;
+        if(dl) dl->AddText(f,size,{x,p.y},color,c,next);
+        x+=f->CalcTextSizeA(size,10000,0,c,next).x+spacing;
+        c=next;
+    }
+    return std::max(0.f,x-p.x-spacing);
+}
+// Paper pinstripes behind the masthead and the fitting room.
+void stripes(ImDrawList* dl,ImVec2 a,ImVec2 b) {
+    for(float x=a.x+11;x<b.x;x+=22) dl->AddLine({x,a.y},{x,b.y},stripe);
 }
 
 // Icons share a 20-point grid and inherit the control's text color.
@@ -83,22 +110,28 @@ void icon(ImDrawList* dl,ImVec2 p,Icon glyph,ImU32 color,float scale) {
 namespace closet {
 using namespace ui_detail;
 namespace {
-constexpr float toolbar=46;
-constexpr ImU32 masthead=IM_COL32(53,30,44,255);
+constexpr float toolbar=46, pillHeight=26;
 
-bool navButton(const char* text,Icon glyph,float x,float width,bool selected) {
-    ImVec2 p(x,12), end(x+width,52);
+// Places capital letters at the vertical middle of a box of the given height.
+float capTop(ImFont* f,float size,float y,float height) {
+    const float ascent=f->Ascent*size/f->FontSize,cap=.7f*size;
+    return y+.5f*(height+cap)-ascent;
+}
+float pillWidth(const char* text) { return tracked(nullptr,{},buttonFont,buttonText,0,text,.9f)+28; }
+bool navPill(const char* text,float x,float y,bool filled) {
+    const float w=pillWidth(text),r=corner;
+    const ImVec2 p(x,y),end(x+w,y+pillHeight);
     ImGui::SetCursorScreenPos(p);
-    bool clicked=ImGui::InvisibleButton(text,{width,40},ImGuiButtonFlags_EnableNav);
+    bool clicked=ImGui::InvisibleButton(text,{w,pillHeight},ImGuiButtonFlags_EnableNav);
     bool hovered=ImGui::IsItemHovered();
     if(hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     auto* dl=ImGui::GetWindowDrawList();
-    if(selected || hovered) dl->AddRectFilled(p,end,selected?pale:IM_COL32(82,54,71,255),7);
-    ImU32 color=selected?wine:paper;
-    float left=x+(width-measure(bold,17,text)-24)*.5f;
-    icon(dl,{left,23},glyph,color,.9f);
-    label(dl,{left+24,21},bold,17,color,text);
-    focusOutline(dl,p,end,7);
+    dl->AddRectFilled({x+1,y+2},{end.x+1,end.y+2},shadow,r);
+    dl->AddRectFilled(p,end,filled?wine:(hovered?pale:white),r);
+    dl->AddRect(p,end,filled?wine:tint,r);
+    const float textWidth=tracked(nullptr,{},buttonFont,buttonText,0,text,.9f);
+    tracked(dl,{x+(w-textWidth)*.5f,capTop(buttonFont,buttonText,y,pillHeight)},buttonFont,buttonText,filled?white:wine,text,.9f);
+    focusOutline(dl,p,end,r);
     return clicked;
 }
 
@@ -120,25 +153,31 @@ void initStyle() {
     const auto length=GetWindowsDirectoryW(windowsDir,MAX_PATH);
     const auto fonts=length>0 && length<MAX_PATH
         ? std::filesystem::path(windowsDir)/"Fonts" : std::filesystem::path{};
-    sans=load(fonts/"segoeui.ttf",0,16);
     bold=load(fonts/"segoeuib.ttf",0,17);
     serif=load(fonts/"georgia.ttf",0,40);
     italic=load(fonts/"georgiai.ttf",0,40);
+    mono=load(fonts/"consola.ttf",0,12);
+    buttonFont=load(fonts/"segoeuib.ttf",0,13);
 #else
-    sans=load("/System/Library/Fonts/Avenir Next.ttc",5,16);
     bold=load("/System/Library/Fonts/Avenir Next.ttc",2,17);
     serif=load("/System/Library/Fonts/Supplemental/Baskerville.ttc",0,40);
     italic=load("/System/Library/Fonts/Supplemental/Baskerville.ttc",2,40);
+    mono=load("/System/Library/Fonts/Menlo.ttc",0,12);
+    buttonFont=load("/System/Library/Fonts/Avenir Next.ttc",2,13);
 #endif
+    {
+        ImFontConfig config; config.FontDataOwnedByAtlas=false;
+        sans=io.Fonts->AddFontFromMemoryTTF(const_cast<unsigned char*>(instrumentSans),sizeof(instrumentSans),2*15.f,&config);
+    }
     io.FontDefault=sans;
     auto& s=ImGui::GetStyle();
     s.WindowPadding={0,0}; s.WindowBorderSize=0; s.ChildBorderSize=0; s.WindowRounding=0;
-    s.FrameRounding=5; s.FrameBorderSize=1; s.FramePadding={7,4}; s.ItemSpacing={5,4};
+    s.FrameRounding=corner; s.FrameBorderSize=1; s.FramePadding={7,4}; s.ItemSpacing={5,4};
     s.GrabMinSize=11; s.ScrollbarSize=7; s.ScrollbarRounding=4;
-    s.PopupRounding=6;
-    s.Colors[ImGuiCol_PopupBg]=rgba(paper); s.Colors[ImGuiCol_Border]=rgba(line);
+    s.PopupRounding=8;
+    s.Colors[ImGuiCol_PopupBg]=rgba(paper); s.Colors[ImGuiCol_Border]=rgba(tint);
     s.Colors[ImGuiCol_FrameBg]=rgba(shell); s.Colors[ImGuiCol_FrameBgHovered]=rgba(pale);
-    s.Colors[ImGuiCol_Button]=rgba(pale); s.Colors[ImGuiCol_ButtonHovered]=rgba(tint);
+    s.Colors[ImGuiCol_Button]=rgba(paper); s.Colors[ImGuiCol_ButtonHovered]=rgba(pale);
     s.Colors[ImGuiCol_Header]=rgba(pale); s.Colors[ImGuiCol_HeaderHovered]=rgba(tint);
     s.Colors[ImGuiCol_HeaderActive]=rgba(tint);
     s.Colors[ImGuiCol_WindowBg]=rgba(shell); s.Colors[ImGuiCol_ChildBg]=rgba(paper);
@@ -161,13 +200,18 @@ void drawUi(Ui& ui,unsigned sceneTexture,const std::vector<unsigned>& thumbs) {
                   ImGuiWindowFlags_NoScrollWithMouse|ImGuiWindowFlags_NoSavedSettings|
                   ImGuiWindowFlags_NoBringToFrontOnFocus);
     auto* dl=ImGui::GetWindowDrawList();
-    dl->AddRectFilled({0,0},{display.x,header},masthead);
-    icon(dl,{24,20},Icon::Hanger,tint,1.3f);
-    label(dl,{60,8},italic,38,paper,"myclos.et");
-    float center=display.x*.5f;
-    if(navButton("Try On",Icon::Hanger,center-103,100,!ui.store)) ui.store=false;
-    if(navButton("Closet",Icon::Grid,center+1,100,ui.store)) ui.store=true;
-    if(navButton("Reset",Icon::Reset,display.x-112,92,false)) { ui=Ui{}; ui.reset=true; }
+    dl->AddRectFilled({0,0},{display.x,header},shell);
+    stripes(dl,{0,0},{display.x,header});
+    dl->AddLine({0,header-1},{display.x,header-1},line);
+    constexpr float titleSize=56;
+    label(dl,{inset+4,header*.5f-titleSize*.58f},serif,titleSize,wine,"myclos.et");
+    const float navY=(header-pillHeight)*.5f;
+    float x=display.x-18-pillWidth("RESET");
+    if(navPill("RESET",x,navY,false)) { ui=Ui{}; ui.reset=true; }
+    x-=8+pillWidth("CLOSET");
+    if(navPill("CLOSET",x,navY,ui.store)) ui.store=true;
+    x-=8+pillWidth("TRY ON");
+    if(navPill("TRY ON",x,navY,!ui.store)) ui.store=false;
     const float width=display.x-panelWidth(display.x),height=display.y-header;
     if(ui.store) store(ui,thumbs,width,height);
     else {

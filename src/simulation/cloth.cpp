@@ -3,6 +3,7 @@
 #include "cloth_math.hpp"
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
 #include <limits>
 #include <stdexcept>
 
@@ -96,6 +97,19 @@ void Simulation::computeArmWeights(const Mesh& skin) {
     for(size_t i=0;i<armWeight.size();++i) armWeight[i]=nearest(cloth.positions[i],sleeve[i]);
 }
 
+// Height of a strap anchor resting on the shoulder. Points beyond the shoulder edge move inward.
+float Simulation::shoulderSeat(Vec3 p) const {
+    const float upper=.0089f*body.height;
+    const float absent=std::numeric_limits<float>::quiet_NaN();
+    float seat=contact.shoulderHeight(p.x,p.z,upper,absent);
+    for(int step=0;step<8 && !std::isfinite(seat);++step) {
+        p.x*=.96f;
+        p.z*=.85f;
+        seat=contact.shoulderHeight(p.x,p.z,upper,absent);
+    }
+    return (std::isfinite(seat)?seat:.0082f*body.height)+clearance;
+}
+
 void Simulation::updateAnchors() {
     const auto& design=*garment;
     const float offset=supportOffset(body,contact);
@@ -108,19 +122,14 @@ void Simulation::updateAnchors() {
             p=contact.dress(p,gap,0,design.elasticWaist());
             p=contact.project(p,gap);
         } else {
-            if(design.tee()) p.x*=body.shoulder/40.f;
-            else p.x+=std::copysign(1.f,p.x)*.002f*(body.shoulder-40.f);
-            const float upper=.0089f*body.height;
-            const float absent=std::numeric_limits<float>::quiet_NaN();
-            float seat=contact.shoulderHeight(p.x,p.z,upper,absent);
-            if(!design.tee()) {
-                for(int step=0;step<8 && !std::isfinite(seat);++step) {
-                    p.x*=.96f;
-                    p.z*=.85f;
-                    seat=contact.shoulderHeight(p.x,p.z,upper,absent);
-                }
+            if(design.tee()) {
+                p.x*=body.shoulder/40.f;
+                float seat=contact.shoulderHeight(p.x,p.z,.0089f*body.height,std::numeric_limits<float>::quiet_NaN());
+                p.y=(std::isfinite(seat)?seat:.0082f*body.height)+clearance;
+            } else {
+                p.x+=std::copysign(1.f,p.x)*.002f*(body.shoulder-40.f);
+                p.y=shoulderSeat(p);
             }
-            p.y=(std::isfinite(seat)?seat:.0082f*body.height)+clearance;
         }
         cloth.positions[i]=previous[i]=p;
     }
@@ -159,10 +168,14 @@ void Simulation::step(float dt,float wind,float direction) {
     auto& p=cloth.positions;
     std::fill(forces.begin(),forces.end(),Vec3{0,-9.81f,0});
     // Hooke acceleration for equal particle masses; k/m is 2100 s^-2 times each spring weight.
+    // A tank has no rib collar to hold its shape, so its bending braces resist compression weakly
+    // and its jersey can buckle into folds.
+    const bool buckles=garment->cut==Cut::Tank;
     for(const auto& s:springs) {
         Vec3 d=p[s.b]-p[s.a]; float len=length(d);
         if(len<1e-8f) continue;
-        Vec3 acceleration=d*(2100.f*s.stiffness*(len-s.rest)/len);
+        const float k=buckles && !s.surface && len<s.rest ? .25f*s.stiffness : s.stiffness;
+        Vec3 acceleration=d*(2100.f*k*(len-s.rest)/len);
         forces[s.a]=forces[s.a]+acceleration;
         forces[s.b]=forces[s.b]-acceleration;
     }
@@ -194,7 +207,7 @@ void Simulation::step(float dt,float wind,float direction) {
         const float shoulder=.00845f*body.height-.55f*std::max(0.f,std::abs(fit.x)-.105f);
         const float ceiling=std::min(fit.y+.015f,shoulder);
         const float side=i%ringSize<ringSize/2?1.f:-1.f;
-        const float depth=side*fit.z+.023f+.005f*(panelRows-i/ringSize);
+        const float depth=side*fit.z+.023f+.005f/detail*(panelRows-i/ringSize);
         if(p[i].y<=ceiling && side*p[i].z<=depth) continue;
         Vec3 seated=p[i];
         seated.x=std::clamp(seated.x,fit.x-.024f,fit.x+.024f);
@@ -210,7 +223,7 @@ void Simulation::step(float dt,float wind,float direction) {
             if(len<1e-8f) continue;
             float error=len-s.rest;
             float band=s.rest*(s.surface?s.strainLimit:.04f);
-            float excess=error-std::clamp(error,-band,band);
+            float excess=buckles && !s.surface ? std::max(0.f,error-band) : error-std::clamp(error,-band,band);
             auto corr=d*(s.stiffness*excess/len*(anchored[s.a]||anchored[s.b]?1.f:.5f));
             if(!anchored[s.a]) p[s.a]=p[s.a]+corr;
             if(!anchored[s.b]) p[s.b]=p[s.b]-corr;
@@ -218,8 +231,17 @@ void Simulation::step(float dt,float wind,float direction) {
         for(auto tether:tethers) {
             Vec3 offset=p[tether.particle]-p[tether.anchor];
             float squared=dot(offset,offset);
-            if(squared>tether.length*tether.length)
-                p[tether.particle]=p[tether.anchor]+offset*(tether.length/std::sqrt(squared));
+            if(squared>tether.length*tether.length) {
+                // A tape link between two free particles shares the correction, like a spring at its limit.
+                // Projecting only one end makes a long chain of links fight the strain limits and jitter.
+                Vec3 excess=offset*(1.f-tether.length/std::sqrt(squared));
+                if(anchored[tether.anchor]) p[tether.particle]=p[tether.particle]-excess;
+                else {
+                    static const float w=std::getenv("MC_W")?std::atof(std::getenv("MC_W")):.5f;
+                    p[tether.particle]=p[tether.particle]-excess*w;
+                    p[tether.anchor]=p[tether.anchor]+excess*(1.f-w);
+                }
+            }
         }
         if(pass==3) selfContact();
         if(pass>=3) {

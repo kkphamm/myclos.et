@@ -20,7 +20,12 @@ Mesh bodyMesh(Body body, bool masculine=false);
 struct Spring { int a,b; float rest, stiffness; bool surface; float strainLimit=.015f; };
 struct Item;
 struct Simulation {
-    static constexpr int ringSize=56, panelRows=26, measureRow=17, trouserHipRow=5;
+#ifndef MYCLOSET_MESH_DETAIL
+#define MYCLOSET_MESH_DETAIL 1
+#endif
+    // Detail 2 halves the particle spacing: four times as many cloth vertices.
+    static constexpr int detail=MYCLOSET_MESH_DETAIL;
+    static constexpr int ringSize=56*detail, panelRows=26*detail, measureRow=17*detail, trouserHipRow=5*detail;
     Body body; int item, size; bool masculine; Mesh cloth;
     std::vector<Vec3> restPositions, previous; std::vector<Spring> springs; std::vector<float> stretch;
     double elapsed=0; float rmsSpeed=0, maxPenetration=0; int insideCount=0;
@@ -55,6 +60,7 @@ private:
     void addSleeve(std::vector<int> armhole,int side);
     float supportOffset(Body form,const BodyContact& fitted) const;
     Vec3 projectCloth(Vec3 p,float clearance) const;
+    float shoulderSeat(Vec3 p) const;
     void updateAnchors();
     void computeArmWeights(const Mesh& neutralSkin);
     void selfContact();

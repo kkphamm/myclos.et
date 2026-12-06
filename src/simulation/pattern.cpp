@@ -174,8 +174,8 @@ void Simulation::draftPanels() {
     const bool ribbed=std::string_view(design.productId)=="427391";
     const bool racerback=std::string_view(design.productId)=="433735";
     const bool dryTank=std::string_view(design.productId)=="437410";
-    const int outer=ribbed || dryTank ? 4 : 5;
-    const int inner=tee?11:8;
+    const int outer=(ribbed || dryTank ? 4 : 5)*detail;
+    const int inner=(tee?11:8)*detail;
     const float shoulder=neckY/patternHeight;
     const float frontTop=shoulder-(dryTank?.145f:racerback?.155f:ribbed?.157f:.151f)/patternHeight;
     const float backTop=shoulder-(dryTank?.065f:racerback?.076f:.092f)/patternHeight;
@@ -239,7 +239,7 @@ void Simulation::draftPanels() {
             float backInset=1;
             if(racerBackPanel) {
                 if(row>bustRow) backInset-=.18f*std::abs(cz)*float(row-bustRow)/(rows-bustRow);
-                else ripple+=.004f*std::cos(14*a)*smoothBetween(.2f,.8f,-cz)*smoothBetween(0,6,float(bustRow-row));
+                else ripple+=.004f*std::cos(14*a)*smoothBetween(.2f,.8f,-cz)*smoothBetween(0,6.f*detail,float(bustRow-row));
             }
             // The front and back panels turn toward each other as they reach the shoulder seam.
             float depthScale=1.f-.75f*smoothBetween(.728f,.850f,y);
@@ -260,7 +260,7 @@ void Simulation::draftPanels() {
                     // Fit the upper panel on its own side of the torso before the opening wraps the arm.
                     const Vec3 worn={-std::abs(pos.x),pos.y+offset,pos.z};
                     const float fitted=contact.panelDepth(worn,cz>0?1.f:-1.f,clearance);
-                    pos.z=blend(pos.z,fitted,smoothBetween(bustRow,bustRow+3,float(row)));
+                    pos.z=blend(pos.z,fitted,smoothBetween(bustRow,bustRow+3*detail,float(row)));
                 }
                 armholePanels.push_back(id(row,c));
             }
@@ -331,10 +331,10 @@ void Simulation::draftPanels() {
         for(int c=0;c<perimeter;++c) anchorIndices.push_back(id(rows,c));
     } else {
         // Bridge each shoulder between front and back. The unbridged edges form neck and armholes.
-        const int across=tee?8:4;
+        const int across=(tee?8:4)*detail;
         const int columns=inner-outer+1;
         for(int side: {0,1}) {
-            int bridge[9][12];
+            int bridge[8*detail+1][6*detail+1];
             for(int j=0;j<=across;++j) for(int k=0;k<columns;++k) {
                 int front= side==0 ? outer+k : halfCols-inner+k;
                 int back=(perimeter-front)%perimeter;
@@ -346,11 +346,13 @@ void Simulation::draftPanels() {
                     Vec3 p=a*(1-t)+bpos*t;
                     Vec3 mid=(a+bpos)*.5f;
                     const float outwards=float(side?k:columns-1-k)/(columns-1);
+                    // A strap is drafted at the height where its anchors will rest, so it lies flat on the shoulder.
                     const float crown=tee ? mid.y+innerCap+(outerCap-innerCap)*outwards
-                                          : patternHeight*(shoulder-.012f*outwards);
+                                          : shoulderSeat({mid.x+std::copysign(.002f*(body.shoulder-40.f),mid.x),0,mid.z})-offset;
                     p.y+=(crown-mid.y)*std::sin(pi*t);
                     bridge[j][k]=int(cloth.positions.size()); cloth.positions.push_back(p);
-                    if(j==across/2 && (!tee || std::abs(p.x)<.165f)) anchorIndices.push_back(bridge[j][k]);
+                    // A tank strap rests on the shoulder across its whole width. A tee hangs from its seam line.
+                    if(tee ? j==across/2 && std::abs(p.x)<.165f : true) anchorIndices.push_back(bridge[j][k]);
                 }
             }
             for(int j=0;j<across;++j) for(int k=0;k+1<columns;++k)
@@ -390,7 +392,7 @@ void Simulation::draftPanels() {
     auto brace=[&](int a,int b,float k) { springs.push_back({a,b,0,k,false}); };
     // A crew neck's rib band holds its curve. Plain jersey bending lets the front fold over into a V.
     auto neckband=[&](int r,int c) {
-        return tee && r>=rows-3 && std::min(c%halfCols,halfCols-c%halfCols)>=inner;
+        return tee && r>=rows-3*detail && std::min(c%halfCols,halfCols-c%halfCols)>=inner;
     };
     const float neckBending=.70f;
     for(int r=0;r<=rows;++r) for(int c=0;c<perimeter;++c) {
