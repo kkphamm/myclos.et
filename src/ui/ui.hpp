@@ -4,6 +4,7 @@
 #include <future>
 
 namespace closet {
+constexpr float scrollScale=.4f; // wheel/trackpad scroll speed relative to ImGui default
 struct Ui {
     Body body{};
     // Slot 0 holds a top, slot 1 a bottom. A negative item leaves the slot empty.

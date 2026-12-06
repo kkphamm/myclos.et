@@ -46,6 +46,11 @@ int main(int argc,char** argv) {
     ImGui::GetIO().IniFilename=nullptr;
     closet::initStyle();
     ImGui_ImplGlfw_InitForOpenGL(window,true);
+    // Slow wheel and trackpad scrolling: ImGui's default step feels too fast on macOS.
+    // The zoom in fitting_view.cpp is scaled up by the same factor so it keeps its speed.
+    glfwSetScrollCallback(window,[](GLFWwindow* w,double x,double y){
+        ImGui_ImplGlfw_ScrollCallback(w,x*closet::scrollScale,y*closet::scrollScale);
+    });
     ImGui_ImplOpenGL3_Init("#version 330 core");
     int status=0;
     try{

@@ -48,7 +48,7 @@ void tryOn(Ui& ui,unsigned texture,float width,float height) {
     }
     // Turntable spins the view slowly and pauses while the user drags.
     if(ui.turntable && !ImGui::IsItemActive()) ui.yaw=std::remainder(ui.yaw+io.DeltaTime*.5f,6.2831853f);
-    if(ImGui::IsItemHovered()) ui.zoom*=std::exp(io.MouseWheel*.08f);
+    if(ImGui::IsItemHovered()) ui.zoom*=std::exp(io.MouseWheel*.08f/scrollScale);
     if(ImGui::IsItemFocused()) {
         if(ImGui::IsKeyDown(ImGuiKey_A)) ui.yaw-=io.DeltaTime;
         if(ImGui::IsKeyDown(ImGuiKey_D)) ui.yaw+=io.DeltaTime;
