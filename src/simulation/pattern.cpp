@@ -141,12 +141,16 @@ Simulation::Simulation(Body b,int itemIndex,int sizeIndex,bool male,const BodyCo
     }
     // Longer tape tethers limit accumulated strain under load, inspired by Wang et al. (2010).
     auto tetherTape=[&](const auto& tape) {
-        for(size_t span:{1,2*detail,6*detail}) for(size_t k=span;k<tape.size();++k) {
-            if(anchored[tape[k]]) continue;
-            float bound=0;
-            for(size_t j=k-span+1;j<=k;++j)
-                bound+=length(restPositions[tape[j]]-restPositions[tape[j-1]]);
-            tethers.push_back({tape[k],tape[k-span],bound});
+        for(size_t span:{1,2*detail,6*detail}) {
+            // Keep the high-point shoulder tapes on sleeved cuts free to slide during body edits.
+            if(span>1 && design.tee() && !design.lengthFromCenterBack) break;
+            for(size_t k=span;k<tape.size();++k) {
+                if(anchored[tape[k]]) continue;
+                float bound=0;
+                for(size_t j=k-span+1;j<=k;++j)
+                    bound+=length(restPositions[tape[j]]-restPositions[tape[j-1]]);
+                tethers.push_back({tape[k],tape[k-span],bound});
+            }
         }
     };
     for(const auto& tape:backTapes) tetherTape(tape);
