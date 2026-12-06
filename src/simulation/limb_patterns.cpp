@@ -9,19 +9,21 @@ using namespace cloth_math;
 void Simulation::extendBand(std::vector<int>& edge,const std::vector<Vec3>& points,int side,Vec3 center) {
     const int n=int(edge.size()),first=int(cloth.positions.size());
     const bool hasBend=limbBands.size()>=2 && limbBands[limbBands.size()-2].side==side;
+    const float shear=.5f*fabric->ksShear, bend=fabric->ksStretch*fabric->ksBend;
+    const float bendLimit=std::clamp(.008f/fabric->ksBend,.015f,.12f);
     cloth.positions.insert(cloth.positions.end(),points.begin(),points.end());
     for(int k=0;k<n;++k) {
         int j=(k+1)%n;
         if(side>0) {
             addQuad(first+k,first+j,edge[j],edge[k]);
-            springs.push_back({first+k,edge[j],0,.40f,false});
+            springs.push_back({first+k,edge[j],0,shear,false,fabric->strainLimit});
         } else {
             addQuad(edge[k],edge[j],first+j,first+k);
-            springs.push_back({edge[k],first+j,0,.40f,false});
+            springs.push_back({edge[k],first+j,0,shear,false,fabric->strainLimit});
         }
-        springs.push_back({first+k,first+(k+2)%n,0,.06f,false});
+        springs.push_back({first+k,first+(k+2)%n,0,bend,false,bendLimit});
         if(hasBend)
-            springs.push_back({limbBands[limbBands.size()-2].first+k,first+k,0,.06f,false});
+            springs.push_back({limbBands[limbBands.size()-2].first+k,first+k,0,bend,false,bendLimit});
     }
     for(int k=0;k<n;++k) edge[k]=first+k;
     limbBands.push_back({first,n,side,center});
@@ -116,7 +118,7 @@ void Simulation::draftTrousers() {
         if(row) for(int c=0;c<n;++c) {
             int j=(c+1)%n;
             addQuad(ring[c],ring[j],previous[j],previous[c]);
-            springs.push_back({ring[c],previous[j],0,.4f,false});
+            springs.push_back({ring[c],previous[j],0,.5f*fabric->ksShear,false,fabric->strainLimit});
         }
         previous=ring;
     }

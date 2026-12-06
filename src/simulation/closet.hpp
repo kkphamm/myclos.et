@@ -19,6 +19,7 @@ inline bool operator==(Body a,Body b) {
 Mesh bodyMesh(Body body, bool masculine=false);
 struct Spring { int a,b; float rest, stiffness; bool surface; float strainLimit=.015f; };
 struct Item;
+struct FabricPreset;
 struct Simulation {
 #ifndef MYCLOSET_MESH_DETAIL
 #define MYCLOSET_MESH_DETAIL 1
@@ -42,6 +43,7 @@ struct Simulation {
 private:
     friend void layerOutfit(Simulation& top, Simulation& bottom);
     const Item* garment;
+    const FabricPreset* fabric;
     BodyContact contact;
     struct Tether { int particle,anchor; float length; };
     std::vector<Tether> tethers;

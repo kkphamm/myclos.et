@@ -2,6 +2,7 @@
 #include "catalog.hpp"
 #include "cloth_math.hpp"
 #include <algorithm>
+#include <cstdlib>
 #include <set>
 #include <stdexcept>
 #include <string_view>
@@ -16,6 +17,26 @@ constexpr auto centerBackTape=[] {
     for(int row=0;row<=rows;++row) tape[row]=id(rows-row,3*perimeter/4);
     return tape;
 }();
+Fabric teeFabric(Fabric catalogFabric) {
+    // A process-wide override keeps the pattern, body and cached drapes comparable.
+    static const auto override=[]() -> const Fabric* {
+        const char* value=std::getenv("MYCLOSET_FABRIC_OVERRIDE");
+        if(!value || !*value) return nullptr;
+        static constexpr std::pair<std::string_view,Fabric> names[]={
+            {"CottonJersey",Fabric::CottonJersey}, {"RibKnit",Fabric::RibKnit},
+            {"PolyBlendAiry",Fabric::PolyBlendAiry}, {"Denim",Fabric::Denim},
+            {"StretchWoven",Fabric::StretchWoven}, {"Silky",Fabric::Silky}
+        };
+        for(const auto& entry:names) if(entry.first==value) return &entry.second;
+        throw std::invalid_argument("Unknown MYCLOSET_FABRIC_OVERRIDE preset");
+    }();
+    return override?*override:catalogFabric;
+}
+bool neckband(int vertex) {
+    const int row=vertex/perimeter,col=vertex%halfCols;
+    return row>=rows-3*Simulation::detail && row<=rows &&
+        std::min(col,halfCols-col)>=11*Simulation::detail;
+}
 float tankTop(float sideAngle,float neckline,float underarm,float shoulder,int outer,int inner,bool racerback) {
     // sideAngle runs from the side seam to the center of one pattern panel.
     const float outerAngle=2.f*outer/halfCols,innerAngle=2.f*inner/halfCols;
@@ -39,6 +60,7 @@ Simulation::Simulation(Body b,int itemIndex,int sizeIndex,bool male,const BodyCo
     : body(b),item(itemIndex),size(sizeIndex),masculine(male),garment(nullptr),contact(fitted) {
     if(item<0||item>=int(items.size())||size<0||size>2) throw std::invalid_argument("Invalid garment or size");
     garment=&items[item];
+    fabric=&fabricPreset(garment->tee()?teeFabric(garment->fabric):garment->fabric);
     const Body posed=b;
     if(!garment->bottom() && b.armAngle!=0) {
         // Draft and seat the top on the neutral arm before carrying it into the pose.
@@ -49,24 +71,29 @@ Simulation::Simulation(Body b,int itemIndex,int sizeIndex,bool male,const BodyCo
     if(garment->pants()) draftTrousers();
     else draftPanels();
     const auto& design=*garment;
-    const std::string_view product=design.productId;
-    const bool seamless=product=="433735",dryEx=product=="437410" || product=="433399";
     auto braces=std::move(springs);
     std::set<std::pair<int,int>> edges;
-    auto spring=[&](int a,int b,float k,bool surface) {
+    auto spring=[&](int a,int b,float k,bool surface,float limit) {
         if(a>b) std::swap(a,b);
         if(!edges.emplace(a,b).second) return;
-        const bool weft=surface && !design.bottom() && a/perimeter==b/perimeter && b<(rows+1)*perimeter;
         const bool waistband=surface && design.elasticWaist() && a/perimeter==b/perimeter &&
             (design.pants()?b<2*perimeter:a>=(rows-1)*perimeter);
-        const float limit=waistband?.45f:weft && seamless?.20f:weft && dryEx?.055f:.015f;
-        if(weft && seamless) k=.41f;
-        if(weft && dryEx) k=.68f;
-        if(waistband) k=.44f;
-        springs.push_back({a,b,length(cloth.positions[b]-cloth.positions[a]),k,surface,limit});
+        // A sewn crew-neck band carries tension along the opening.
+        if(surface && design.tee() && neckband(a) && neckband(b))
+            limit=std::min(limit,.018f);
+        springs.push_back({a,b,length(cloth.positions[b]-cloth.positions[a]),
+                           waistband?.44f:k,surface,waistband?.45f:limit});
     };
-    for(auto tri:cloth.triangles) for(int k=0;k<3;++k) spring(tri[k],tri[(k+1)%3],.80f,true);
-    for(auto s:braces) spring(s.a,s.b,s.stiffness,false);
+    // HW4 structural edges follow the quad sides; the shared triangle edge is one
+    // shear diagonal. The other shear diagonal and two-apart bends are braces.
+    for(size_t i=0;i<cloth.triangles.size();++i) {
+        const auto& tri=cloth.triangles[i];
+        for(int k=0;k<3;++k) {
+            const bool diagonal=k==(i%2?2:1); // addQuad emits {a,b,d}, then {b,c,d}.
+            spring(tri[k],tri[(k+1)%3],diagonal?fabric->ksShear:fabric->ksStretch,true,fabric->strainLimit);
+        }
+    }
+    for(auto s:braces) spring(s.a,s.b,s.stiffness,false,s.strainLimit);
     restPositions=cloth.positions;
     const float offset=supportOffset(b,contact);
     std::vector<bool> onLimb(cloth.positions.size());
@@ -112,10 +139,18 @@ Simulation::Simulation(Body b,int itemIndex,int sizeIndex,bool male,const BodyCo
             if(anchor>=0) tethers.push_back({i,anchor,limit});
         }
     }
-    for(const auto& tape:backTapes) for(size_t k=1;k<tape.size();++k) {
-        const int a=tape[k-1],b=tape[k];
-        if(!anchored[b]) tethers.push_back({b,a,length(restPositions[b]-restPositions[a])});
-    }
+    // Longer tape tethers limit accumulated strain under load, inspired by Wang et al. (2010).
+    auto tetherTape=[&](const auto& tape) {
+        for(size_t span:{1,2*detail,6*detail}) for(size_t k=span;k<tape.size();++k) {
+            if(anchored[tape[k]]) continue;
+            float bound=0;
+            for(size_t j=k-span+1;j<=k;++j)
+                bound+=length(restPositions[tape[j]]-restPositions[tape[j-1]]);
+            tethers.push_back({tape[k],tape[k-span],bound});
+        }
+    };
+    for(const auto& tape:backTapes) tetherTape(tape);
+    if(design.lengthFromCenterBack && !design.bottom()) tetherTape(centerBackTape);
     stretch.resize(previous.size()); forces.resize(previous.size());
     inverseEdgeCount.resize(previous.size());
     for(const auto& s:springs) if(s.surface){ ++inverseEdgeCount[s.a]; ++inverseEdgeCount[s.b]; }
@@ -389,21 +424,24 @@ void Simulation::draftPanels() {
         }
         for(int i=0;i<bustRow*perimeter;++i) cloth.positions[i].y+=high*hemWeight(i);
     }
-    auto brace=[&](int a,int b,float k) { springs.push_back({a,b,0,k,false}); };
-    // A crew neck's rib band holds its curve. Plain jersey bending lets the front fold over into a V.
-    auto neckband=[&](int r,int c) {
-        return tee && r>=rows-3*detail && std::min(c%halfCols,halfCols-c%halfCols)>=inner;
+    const float bend=fabric->ksStretch*fabric->ksBend;
+    const float bendLimit=std::clamp(.008f/fabric->ksBend,.015f,.12f);
+    auto brace=[&](int a,int b,float k,float limit) { springs.push_back({a,b,0,k,false,limit}); };
+    // The ribbed finish on a crew neck reinforces its bend springs.
+    const float neckBending=std::min(.95f,4.5f*bend);
+    auto bendBrace=[&](int a,int b) {
+        const bool band=tee && neckband(a) && neckband(b);
+        brace(a,b,band?neckBending:bend,band?.25f*bendLimit:bendLimit);
     };
-    const float neckBending=.70f;
     for(int r=0;r<=rows;++r) for(int c=0;c<perimeter;++c) {
-        if(r<rows) brace(panelVertex(r,c,c),panelVertex(r+1,c+1,c),.40f);
+        if(r<rows) brace(panelVertex(r,c,c),panelVertex(r+1,c+1,c),.5f*fabric->ksShear,fabric->strainLimit);
         if(r+2<=rows) {
-            brace(id(r,c),id(r+2,c),neckband(r,c)?neckBending:.060f);
+            bendBrace(id(r,c),id(r+2,c));
             if(r<slitTop && c==backColumn)
-                brace(panelVertex(r,c,c),panelVertex(r+2,c,c),.045f);
+                brace(panelVertex(r,c,c),panelVertex(r+2,c,c),.75f*bend,bendLimit);
         }
         if(r>=slitTop || c+1!=backColumn)
-            brace(panelVertex(r,c,c),panelVertex(r,c+2,c),neckband(r,c) && neckband(r,c+2)?neckBending:.060f);
+            bendBrace(panelVertex(r,c,c),panelVertex(r,c+2,c));
     }
 }
 } // namespace closet
