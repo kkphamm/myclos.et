@@ -148,7 +148,8 @@ void initStyle() {
             if(ImFont* font=io.Fonts->AddFontFromFileTTF(path.u8string().c_str(),2*size,&config)) return font;
         config.FontNo=0; config.SizePixels=2*size; return io.Fonts->AddFontDefault(&config);
     };
-    // The home-page masthead is drawn far larger than the 40 px serif, so bake its few glyphs at full size.
+    // Text drawn larger than its baked size is a stretched bitmap and looks blurry, so the serif
+    // faces are baked at 64 px (the masthead title is 56) and the home title has its own 104 px copy.
     static ImVector<ImWchar> titleGlyphs;
     {
         ImFontGlyphRangesBuilder builder; builder.AddText("myclos.et"); builder.BuildRanges(&titleGlyphs);
@@ -159,16 +160,16 @@ void initStyle() {
     const auto fonts=length>0 && length<MAX_PATH
         ? std::filesystem::path(windowsDir)/"Fonts" : std::filesystem::path{};
     bold=load(fonts/"segoeuib.ttf",0,17);
-    serif=load(fonts/"georgia.ttf",0,40);
+    serif=load(fonts/"georgia.ttf",0,64);
     titleSerif=load(fonts/"georgia.ttf",0,104,titleGlyphs.Data);
-    italic=load(fonts/"georgiai.ttf",0,40);
+    italic=load(fonts/"georgiai.ttf",0,64);
     mono=load(fonts/"consola.ttf",0,12);
     buttonFont=load(fonts/"segoeuib.ttf",0,13);
 #else
     bold=load("/System/Library/Fonts/Avenir Next.ttc",2,17);
-    serif=load("/System/Library/Fonts/Supplemental/Baskerville.ttc",0,40);
+    serif=load("/System/Library/Fonts/Supplemental/Baskerville.ttc",0,64);
     titleSerif=load("/System/Library/Fonts/Supplemental/Baskerville.ttc",0,104,titleGlyphs.Data);
-    italic=load("/System/Library/Fonts/Supplemental/Baskerville.ttc",2,40);
+    italic=load("/System/Library/Fonts/Supplemental/Baskerville.ttc",2,64);
     mono=load("/System/Library/Fonts/Menlo.ttc",0,12);
     buttonFont=load("/System/Library/Fonts/Avenir Next.ttc",2,13);
 #endif
@@ -212,15 +213,16 @@ void drawUi(Ui& ui,unsigned sceneTexture,const std::vector<unsigned>& thumbs) {
     dl->AddRectFilled({0,0},{display.x,header},shell);
     if(!ui.demo) stripes(dl,{0,0},{display.x,header});
     dl->AddLine({0,header-1},{display.x,header-1},line);
-    constexpr float titleSize=56;
-    constexpr float hangerScale=2;
-    icon(dl,{inset+4,header*.5f-10*hangerScale},Icon::Hanger,wine,hangerScale);
+    constexpr float titleSize=56,hangerScale=2;
     const ImVec2 titlePos(inset+16+20*hangerScale,header*.5f-titleSize*.58f);
-    label(dl,titlePos,serif,titleSize,wine,"myclos.et");
-    // The masthead title leads back to the landing page.
-    ImGui::SetCursorScreenPos(titlePos);
-    const bool goHome=ImGui::InvisibleButton("Home",{measure(serif,titleSize,"myclos.et"),titleSize});
-    if(ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    // The hanger and title quietly lead back to the landing page; hovering only softens their color.
+    ImGui::SetCursorScreenPos({inset,titlePos.y});
+    const bool goHome=ImGui::InvisibleButton("Home",{titlePos.x-inset+measure(serif,titleSize,"myclos.et"),titleSize});
+    const bool homeHovered=ImGui::IsItemHovered();
+    if(homeHovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    const ImU32 titleColor=homeHovered?IM_COL32(128,78,106,255):wine;
+    icon(dl,{inset+4,header*.5f-10*hangerScale},Icon::Hanger,titleColor,hangerScale);
+    label(dl,titlePos,serif,titleSize,titleColor,"myclos.et");
     const float navY=(header-pillHeight)*.5f;
     float x=display.x-18-pillWidth("RESET");
     const bool reset=navPill("RESET",x,navY,false);
