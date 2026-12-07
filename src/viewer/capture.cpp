@@ -172,6 +172,7 @@ CaptureReplay::CaptureReplay(const std::filesystem::path& directory) : directory
 
 void CaptureReplay::applyControls(Ui& ui) const {
     // Capture uses the same state transitions, renderer and cache as the controls.
+    if(!directory.empty() && stage==16) ui.heatmap=true; // second walk frame shows the demo Stretch switch on
     if(directory.empty() || renderedFrames!=2) return;
     if(stage==1){ui.body.waist=88; ui.yaw=.49f;}
     if(stage==2){ui.garmentSizes[0]=2; ui.heatmap=true; ui.wind=true;}

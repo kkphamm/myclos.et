@@ -66,7 +66,20 @@ void tryOn(Ui& ui,unsigned texture,float width,float height) {
     }
     ui.zoom=std::clamp(ui.zoom,.7f,1.9f); ui.pitch=std::clamp(ui.pitch,-.50f,.55f);
     focusOutline(dl,top,end,8);
-    if(ui.demo) return;
+    if(ui.demo) {
+        // A small switch keeps the stretch heatmap one click away during the walk.
+        const ImVec2 p(top.x+24,end.y-48);
+        ImGui::SetCursorScreenPos(p);
+        if(ImGui::InvisibleButton("Demo stretch",{110,26},ImGuiButtonFlags_EnableNav)) ui.heatmap=!ui.heatmap;
+        if(ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+        label(dl,{p.x,p.y+4},sans,15,ink,"Stretch");
+        const float r=p.x+110,y=p.y+13;
+        dl->AddRectFilled({r-32,y-9},{r,y+9},ui.heatmap?wine:IM_COL32(132,123,128,255),9);
+        dl->AddCircleFilled({ui.heatmap?r-9:r-23,y},6,white,20);
+        focusOutline(dl,p,{r,p.y+26},4);
+        if(ui.heatmap) stretchLegend(dl,top.x+24,top.y+24);
+        return;
+    }
 
     const float margin=std::clamp(width*.035f,19.f,36.f),x=top.x+margin;
     std::vector<std::pair<const char*,const char*>> pieces;
