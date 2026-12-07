@@ -3,7 +3,6 @@
 #include "cloth_math.hpp"
 #include <algorithm>
 #include <cstdint>
-#include <cstdlib>
 #include <limits>
 #include <stdexcept>
 
@@ -188,7 +187,8 @@ void Simulation::step(float dt,float wind,float direction) {
     }
     auto& p=cloth.positions;
     std::fill(forces.begin(),forces.end(),Vec3{0,-9.81f,0});
-    // Hooke acceleration for equal particle masses; k/m is 2100 s^-2 times each spring weight.
+    // HW4 Hooke acceleration. Within a garment, particles share the same mass scale.
+    const float inverseDensity=1.f/fabric->density;
     // A tank has no rib collar to hold its shape, so its bending braces resist compression weakly
     // and its jersey can buckle into folds.
     const bool buckles=garment->cut==Cut::Tank;
@@ -196,7 +196,7 @@ void Simulation::step(float dt,float wind,float direction) {
         Vec3 d=p[s.b]-p[s.a]; float len=length(d);
         if(len<1e-8f) continue;
         const float k=buckles && !s.surface && len<s.rest ? .25f*s.stiffness : s.stiffness;
-        Vec3 acceleration=d*(2100.f*k*(len-s.rest)/len);
+        Vec3 acceleration=d*(2100.f*inverseDensity*k*(len-s.rest)/len);
         forces[s.a]=forces[s.a]+acceleration;
         forces[s.b]=forces[s.b]-acceleration;
     }
@@ -209,14 +209,16 @@ void Simulation::step(float dt,float wind,float direction) {
             float pressure=dot(normal,flow)/area;
             // Lump the triangle pressure across its vertices. Rest-area scaling approximates local mass.
             float restArea=length(cross(restPositions[tri[1]]-restPositions[tri[0]],restPositions[tri[2]]-restPositions[tri[0]]));
-            Vec3 acceleration=normal*(wind*pressure*std::abs(pressure)*2.f/std::max(restArea,1e-8f));
+            Vec3 acceleration=normal*(wind*pressure*std::abs(pressure)*2.f*inverseDensity/std::max(restArea,1e-8f));
             for(int i:tri) forces[i]=forces[i]+acceleration;
         }
     }
-    const float damping=std::exp(-60.f*dt);
+    // HW4 damped Verlet. The preset is a fraction of velocity lost per 120 Hz step.
+    const float damping=std::pow(1.f-fabric->damping,120.f*dt);
+    const float dtSquared=dt*dt;
     for(int i=0;i<int(p.size());++i) {
         if(anchored[i]) continue;
-        Vec3 before=p[i]; p[i]=p[i]+(p[i]-previous[i])*damping+forces[i]*(dt*dt); previous[i]=before;
+        Vec3 before=p[i]; p[i]=p[i]+(p[i]-previous[i])*damping+forces[i]*dtSquared; previous[i]=before;
     }
     // Guide tank panels through the arm gap before resolving edge and triangle contact.
     const float support=.01f*(body.height-170.f)*garment->supportFraction();
@@ -236,14 +238,17 @@ void Simulation::step(float dt,float wind,float direction) {
         seated.z=contact.panelDepth(seated,side,clearance+.0015f);
         p[i]=projectCloth(seated,clearance);
     }
-    // Hooke springs act throughout the elastic range; five strain-limiting passes stabilize larger excursions.
+    // HW4 Provot (1995) strain limiting. As in Wang et al. (2010), projections
+    // handle large strains and bends without making the explicit forces very stiff.
     for(int pass=0;pass<5;++pass) {
         for(const auto& s:springs){
             Vec3 d=p[s.b]-p[s.a]; float len=length(d);
             if(len<1e-8f) continue;
             float error=len-s.rest;
-            float band=s.rest*(s.surface?s.strainLimit:.04f);
-            float excess=buckles && !s.surface ? std::max(0.f,error-band) : error-std::clamp(error,-band,band);
+            const float band=s.rest*s.strainLimit;
+            const float compression=s.surface && s.strainLimit<.45f ? s.rest*.015f : band;
+            float excess=buckles && !s.surface ? std::max(0.f,error-band) : error-std::clamp(error,-compression,band);
+            if(excess==0.f) continue;
             auto corr=d*(s.stiffness*excess/len*(anchored[s.a]||anchored[s.b]?1.f:.5f));
             if(!anchored[s.a]) p[s.a]=p[s.a]+corr;
             if(!anchored[s.b]) p[s.b]=p[s.b]-corr;
@@ -257,13 +262,12 @@ void Simulation::step(float dt,float wind,float direction) {
                 Vec3 excess=offset*(1.f-tether.length/std::sqrt(squared));
                 if(anchored[tether.anchor]) p[tether.particle]=p[tether.particle]-excess;
                 else {
-                    static const float w=std::getenv("MC_W")?std::atof(std::getenv("MC_W")):.5f;
-                    p[tether.particle]=p[tether.particle]-excess*w;
-                    p[tether.anchor]=p[tether.anchor]+excess*(1.f-w);
+                    p[tether.particle]=p[tether.particle]-excess*.5f;
+                    p[tether.anchor]=p[tether.anchor]+excess*.5f;
                 }
             }
         }
-        if(pass==3) selfContact();
+        if(pass==3) selfContact(); // HW4 spatial hashing for cloth self-collision.
         if(pass>=3) {
             // An edge can cut the shoulder cap even when both endpoints clear it.
             for(const auto& s:springs) if(s.surface) {
@@ -298,13 +302,14 @@ void Simulation::step(float dt,float wind,float direction) {
         for(int i=0;i<int(p.size());++i) if(!anchored[i]) p[i]=projectCloth(p[i],clearance);
     }
     elapsed+=dt; rmsSpeed=0; insideCount=0; maxPenetration=0;
-    const float slip=std::exp(-84.f*dt);
+    const float slip=std::pow(1.f-fabric->friction,120.f*dt);
     for(int i=0;i<int(p.size());++i) {
         Vec3 v=p[i]-previous[i];
         Vec3 touch=projectCloth(p[i],surfaceGap+.0005f)-p[i];
         float gap=length(touch);
         if(gap>1e-5f) {
-            // Friction damps sliding at the mannequin surface; free fabric retains its momentum.
+            // HW4 friction scales contact motion relative to the previous position.
+            // The skinned-body distance field gives the direction for tangential slip.
             Vec3 n=touch*(1.f/gap);
             float vn=dot(v,n);
             previous[i]=p[i]-(v-n*vn)*slip-n*(std::max(vn,0.f)*.2f);

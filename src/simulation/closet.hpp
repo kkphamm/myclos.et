@@ -7,8 +7,8 @@ namespace closet {
 struct Vec3 { float x{}, y{}, z{}; };
 struct Mesh { std::vector<Vec3> positions; std::vector<std::array<int,3>> triangles; };
 // Dimensions are cm, arm lift is degrees from the authored pose, and mesh positions are metres.
-struct Body { float height=170, chest=92, waist=74, hips=98, shoulder=40, armAngle=0; };
-inline constexpr Body minimumBody{150,78,62,82,34,0};
+struct Body { float height=170, chest=92, waist=74, hips=98, shoulder=40, armAngle=-10; };
+inline constexpr Body minimumBody{150,78,62,82,34,-25};
 inline constexpr Body maximumBody{190,112,100,120,50,35};
 inline constexpr std::array<Body,3> presets = {{{170,92,74,98,40},{160,84,68,90,37},{180,106,90,112,46}}};
 inline constexpr std::array<Body,3> masculinePresets = {{{178,99,82,98,44},{167,90,76,92,41},{185,108,90,105,47}}};
@@ -19,6 +19,7 @@ inline bool operator==(Body a,Body b) {
 Mesh bodyMesh(Body body, bool masculine=false);
 struct Spring { int a,b; float rest, stiffness; bool surface; float strainLimit=.015f; };
 struct Item;
+struct FabricPreset;
 struct Simulation {
 #ifndef MYCLOSET_MESH_DETAIL
 #define MYCLOSET_MESH_DETAIL 1
@@ -34,6 +35,7 @@ struct Simulation {
     void step(float dt, float wind=0, float direction=0);
     void updateBody(Body b);
     void updateBody(Body b, const BodyContact& contact);
+    const FabricPreset& material() const { return *fabric; }
     const std::vector<int>& supports() const { return anchorIndices; }
     struct LimbBand { int first,count,side; Vec3 center; };
     const std::vector<LimbBand>& limbs() const { return limbBands; }
@@ -42,6 +44,7 @@ struct Simulation {
 private:
     friend void layerOutfit(Simulation& top, Simulation& bottom);
     const Item* garment;
+    const FabricPreset* fabric;
     BodyContact contact;
     struct Tether { int particle,anchor; float length; };
     std::vector<Tether> tethers;

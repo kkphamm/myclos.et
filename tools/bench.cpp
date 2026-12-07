@@ -155,7 +155,11 @@ static void checkChartPattern(int item,int size) {
             const Vec3 a=pts[top*ring+k],b=pts[top*ring+(ring+ring/2-k)%ring];
             require(std::hypot(a.x+b.x,a.y-b.y,a.z-b.z)<.00001f,"asymmetric neckline or armholes");
         }
-        if(style.tee()) checkSleeves(pts,chart);
+        if(style.tee()) {
+            require(pts[top*ring+back].y-pts[top*ring+ring/4].y<.030f,
+                    "drafted crew neckline drops too far in front");
+            checkSleeves(pts,chart);
+        }
     }
 }
 

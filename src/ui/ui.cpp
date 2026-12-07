@@ -188,7 +188,8 @@ void initStyle() {
     s.Colors[ImGuiCol_ScrollbarGrabHovered]=rgba(muted); s.Colors[ImGuiCol_ScrollbarGrabActive]=rgba(wine);
 }
 
-std::array<int,2> sceneSize(float width,float height) {
+std::array<int,2> sceneSize(float width,float height,bool demo) {
+    if(demo) return {std::max(1,int(width)),std::max(1,int(height-header))};
     return {std::max(1,int(width-panelWidth(width)-2*inset)),std::max(1,int(height-header-inset-toolbar))};
 }
 
@@ -202,30 +203,43 @@ void drawUi(Ui& ui,unsigned sceneTexture,const std::vector<unsigned>& thumbs) {
     if(ui.home) { home(ui,sceneTexture); ImGui::End(); return; }
     auto* dl=ImGui::GetWindowDrawList();
     dl->AddRectFilled({0,0},{display.x,header},shell);
-    stripes(dl,{0,0},{display.x,header});
+    if(!ui.demo) stripes(dl,{0,0},{display.x,header});
     dl->AddLine({0,header-1},{display.x,header-1},line);
     constexpr float titleSize=56;
-    const ImVec2 titlePos(inset+4,header*.5f-titleSize*.58f);
+    constexpr float hangerScale=2;
+    icon(dl,{inset+4,header*.5f-10*hangerScale},Icon::Hanger,wine,hangerScale);
+    const ImVec2 titlePos(inset+16+20*hangerScale,header*.5f-titleSize*.58f);
     label(dl,titlePos,serif,titleSize,wine,"myclos.et");
     // The masthead title leads back to the landing page.
     ImGui::SetCursorScreenPos(titlePos);
-    if(ImGui::InvisibleButton("Home",{measure(serif,titleSize,"myclos.et"),titleSize})) ui.home=true;
+    const bool goHome=ImGui::InvisibleButton("Home",{measure(serif,titleSize,"myclos.et"),titleSize});
     if(ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     const float navY=(header-pillHeight)*.5f;
     float x=display.x-18-pillWidth("RESET");
-    if(navPill("RESET",x,navY,false)) { ui=Ui{}; ui.home=false; ui.reset=true; }
+    const bool reset=navPill("RESET",x,navY,false);
     x-=8+pillWidth("CLOSET");
-    if(navPill("CLOSET",x,navY,ui.store)) ui.store=true;
+    const bool openCloset=navPill("CLOSET",x,navY,ui.store);
     x-=8+pillWidth("TRY ON");
-    if(navPill("TRY ON",x,navY,!ui.store)) ui.store=false;
+    const bool openTryOn=navPill("TRY ON",x,navY,!ui.store && !ui.demo);
+    x-=8+pillWidth("DEMO");
+    const bool toggleDemo=navPill("DEMO",x,navY,ui.demo);
     const float width=display.x-panelWidth(display.x),height=display.y-header;
     if(ui.store) store(ui,thumbs,width,height);
     else {
-        auto scene=sceneSize(display.x,display.y);
+        auto scene=sceneSize(display.x,display.y,ui.demo);
         tryOn(ui,sceneTexture,scene[0],scene[1]);
     }
-    inspector(ui,width,display.x-width,height);
-    dl->AddLine({width,header},{width,display.y},line);
+    if(!ui.demo) {
+        inspector(ui,width,display.x-width,height);
+        dl->AddLine({width,header},{width,display.y},line);
+    }
     ImGui::End();
+
+    // Apply navigation after drawing so the layout matches this frame's texture.
+    if(goHome) { ui.home=true; ui.demo=false; }
+    if(reset) { ui=Ui{}; ui.home=false; ui.reset=true; }
+    if(openCloset) { ui.store=true; ui.demo=false; }
+    if(openTryOn) { ui.store=false; ui.demo=false; }
+    if(toggleDemo) { ui.demo=!ui.demo; ui.store=false; }
 }
 } // namespace closet
