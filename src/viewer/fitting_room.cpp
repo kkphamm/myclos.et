@@ -1,6 +1,7 @@
 #include "fitting_room.hpp"
 #include "capture.hpp"
 #include "renderer.hpp"
+#include "walk.hpp"
 #include "simulation/avatar.hpp"
 #include "simulation/run.hpp"
 #include "ui/ui.hpp"
@@ -63,6 +64,7 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
     ui.reset=true;
     if(!captures.empty()) ui.home=false; // captures and reports skip the landing page
     Target scene;
+    Walker walker; // the landing page's walk cycle
     std::vector<Entry> cards(items.size());
     auto previewKey=[&](int item){
         return DrapeKey{form.key.body,ui.garmentSizes[items[item].bottom()],form.key.masculine};
@@ -162,8 +164,9 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
         if(ui.store) accumulator=0;
         while(accumulator>=stepDt){
             // One gust clock drives both layers so the top and bottom move together.
-            const Gust gust=windGust(windClock,ui.strength,ui.direction);
-            for(auto& sim:outfit) if(sim) sim->step(stepDt,ui.wind?gust.strength:0,gust.direction);
+            // The landing page walks into a steady headwind (flow toward -z) whatever the Fit settings say.
+            const Gust gust=ui.home ? windGust(windClock,.6f,-1.5708f) : windGust(windClock,ui.strength,ui.direction);
+            for(auto& sim:outfit) if(sim) sim->step(stepDt,ui.wind||ui.home?gust.strength:0,gust.direction);
             windClock+=stepDt;
             if(outfit[0] && outfit[1]) layerOutfit(*outfit[0],*outfit[1]);
             accumulator-=stepDt;
@@ -174,7 +177,15 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
         if((ui.home || !ui.store) && io.DisplaySize.x>0 && io.DisplaySize.y>0){
             auto size=ui.home ? homeSceneSize(io.DisplaySize.x,io.DisplaySize.y) : sceneSize(io.DisplaySize.x,io.DisplaySize.y);
             auto layer=[&](int slot) -> const Simulation* { return outfit[slot] ? &*outfit[slot] : nullptr; };
-            renderer.draw(scene,std::max(1,int(size[0]*io.DisplayFramebufferScale.x)),
+            if(ui.home) {
+                walker.update(glfwGetTime(),form.display,masculine,outfit);
+                Camera view{};
+                view.yaw=.95f; view.pitch=.03f;
+                renderer.draw(scene,std::max(1,int(size[0]*io.DisplayFramebufferScale.x)),
+                              std::max(1,int(size[1]*io.DisplayFramebufferScale.y)),
+                              walker.body(),body.height,walker.layer(ui.slot),walker.layer(1-ui.slot),view,false,
+                              ui.hair ? walker.hair(form.hair) : nullptr);
+            } else renderer.draw(scene,std::max(1,int(size[0]*io.DisplayFramebufferScale.x)),
                            std::max(1,int(size[1]*io.DisplayFramebufferScale.y)),
                            form.display,body.height,layer(ui.slot),layer(1-ui.slot),{ui.yaw,ui.pitch,ui.zoom,false,ui.wireframe},ui.heatmap,
                            ui.hair ? &form.hair : nullptr);

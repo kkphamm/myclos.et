@@ -72,6 +72,7 @@ if(BUILD_VIEWER)
     src/viewer/renderer.cpp
     src/viewer/capture.cpp
     src/viewer/uniqlo_listing.cpp
+    src/viewer/walk.cpp
     src/ui/ui.cpp
     src/ui/fitting_view.cpp
     src/ui/closet_view.cpp

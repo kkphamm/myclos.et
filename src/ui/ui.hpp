@@ -20,7 +20,7 @@ struct Ui {
         worn.at(which)=-1;
         slot=worn[1-which]>=0 ? 1-which : which;
     }
-    bool store=false, heatmap=false, wind=false, wireframe=false, turntable=false, hair=true;
+    bool store=false, heatmap=false, wind=false, wireframe=false, turntable=false, hair=false;
     bool mensCollection=false, masculine=false, inches=false;
     struct LinkImport {
         char url[1024]{}, name[128]{}, chart[1024]{};
