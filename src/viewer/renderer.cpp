@@ -415,6 +415,27 @@ void Renderer::upload(const Mesh& mesh,const Simulation* sim,const std::vector<f
         vertices[i]={mesh.positions[i],{},sim ? sim->stretch[i] : 0.f,
                      trim ? (*trim)[i] : 0.f,grain ? (*grain)[i] : sim ? sim->restPositions[i] : Vec3{}};
     }
+    if(sim && trim) {
+        // Two-apart bending springs cannot resist a zigzag between neighbouring rows, which shows
+        // as a saw-tooth silhouette on side seams and hems. Draw the cloth after two Laplacian passes
+        // at lambda 1/2, which removes exactly that mode and barely moves smooth shapes. Hem and
+        // edge points (trim 0) average only with other edge points, so the hem line stays put.
+        for(int pass=0;pass<2;++pass) {
+            smoothSum.assign(vertices.size(),{});
+            smoothCount.assign(vertices.size(),0.f);
+            for(const auto& f:mesh.triangles) for(int k=0;k<3;++k) {
+                const int u=f[k],v=f[(k+1)%3];
+                const bool edgeU=(*trim)[u]==0,edgeV=(*trim)[v]==0;
+                if(!edgeU || edgeV) { add(smoothSum[u],vertices[v].p); smoothCount[u]+=1; }
+                if(!edgeV || edgeU) { add(smoothSum[v],vertices[u].p); smoothCount[v]+=1; }
+            }
+            for(size_t i=0;i<vertices.size();++i) if(smoothCount[i]>0) {
+                const Vec3 mean{smoothSum[i].x/smoothCount[i],smoothSum[i].y/smoothCount[i],smoothSum[i].z/smoothCount[i]};
+                const Vec3 p=vertices[i].p;
+                vertices[i].p={.5f*(p.x+mean.x),.5f*(p.y+mean.y),.5f*(p.z+mean.z)};
+            }
+        }
+    }
     for(const auto& f:mesh.triangles) {
         auto& a=vertices[f[0]]; auto& b=vertices[f[1]]; auto& c=vertices[f[2]];
         const Vec3 ab=sub(b.p,a.p), ac=sub(c.p,a.p);
@@ -516,7 +537,7 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
     }
     glBindFramebuffer(GL_FRAMEBUFFER,studio);
     if(width!=studioWidth || height!=studioHeight) {
-        const int samples=(int64_t(width)*height>2000000) ? 2 : 4;
+        const int samples=(int64_t(width)*height>2000000) ? 4 : 8; // smooth cloth silhouettes even full-screen
         glBindRenderbuffer(GL_RENDERBUFFER,studioColor);
         glRenderbufferStorageMultisample(GL_RENDERBUFFER,samples,GL_RGBA8,width,height);
         glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_RENDERBUFFER,studioColor);

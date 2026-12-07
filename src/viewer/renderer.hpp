@@ -34,6 +34,7 @@ private:
     int studioWidth=0, studioHeight=0;
     int modeLoc, cameraLoc, basisLoc, scaleLoc, focusLoc, colorLoc, footLoc, tailoringLoc, textileLoc, printTopLoc;
     int grayBackdropLoc;
+    std::vector<Vec3> smoothSum; std::vector<float> smoothCount; // scratch for cloth smoothing
     void upload(const Mesh&, const Simulation*, const std::vector<float>*, const std::vector<Vec3>* grain=nullptr);
     void drawGarment(const Simulation&);
 };
