@@ -205,18 +205,14 @@ void drawUi(Ui& ui,unsigned sceneTexture,const std::vector<unsigned>& thumbs) {
     stripes(dl,{0,0},{display.x,header});
     dl->AddLine({0,header-1},{display.x,header-1},line);
     constexpr float titleSize=56;
-<<<<<<< HEAD
     constexpr float hangerScale=2;
     icon(dl,{inset+4,header*.5f-10*hangerScale},Icon::Hanger,wine,hangerScale);
-    label(dl,{inset+16+20*hangerScale,header*.5f-titleSize*.58f},serif,titleSize,wine,"myclos.et");
-=======
-    const ImVec2 titlePos(inset+4,header*.5f-titleSize*.58f);
+    const ImVec2 titlePos(inset+16+20*hangerScale,header*.5f-titleSize*.58f);
     label(dl,titlePos,serif,titleSize,wine,"myclos.et");
     // The masthead title leads back to the landing page.
     ImGui::SetCursorScreenPos(titlePos);
     if(ImGui::InvisibleButton("Home",{measure(serif,titleSize,"myclos.et"),titleSize})) ui.home=true;
     if(ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
->>>>>>> 6551b9db27b9a74c8cb6eacdb135afd6339451bf
     const float navY=(header-pillHeight)*.5f;
     float x=display.x-18-pillWidth("RESET");
     if(navPill("RESET",x,navY,false)) { ui=Ui{}; ui.home=false; ui.reset=true; }

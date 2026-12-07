@@ -119,11 +119,8 @@ void main() {
     if(mode==1) {
         float softKey=smoothstep(-.22,.86,dot(norm,key));
         float matteLight=(.58+.25*softKey+.11*fill+.05*back)*mix(.91,1.,sun);
-<<<<<<< HEAD
         // Cream jersey over the form: warm in shadow, with a soft fabric sheen at grazing angles.
         col=mix(vec3(.80,.71,.58),vec3(.95,.90,.80),sqrt(matteLight))*sqrt(matteLight)+.035*rim*vec3(1,.95,.86);
-=======
-        col=vec3(.84,.815,.79)*sqrt(matteLight)+.006*rim;
     } else if(mode==5) {
         // Hair: strands run down each column, with a soft sheen along the key light.
         float strands=.55*rib(yarn.x*14.3239+.35*sin(yarn.y*7.))+.45*rib(yarn.x*37.2+1.3*sin(yarn.y*11.+yarn.x*3.));
@@ -131,7 +128,6 @@ void main() {
         float softKey=smoothstep(-.3,.9,dot(norm,key));
         float hairLight=(.42+.42*softKey+.10*fill+.06*back)*mix(.80,1.,sun);
         col=vec3(.205,.145,.110)*sqrt(hairLight)*(1.+.12*strands)+vec3(.10,.085,.07)*sheen*(.7+.3*strands)+.012*rim;
->>>>>>> 6551b9db27b9a74c8cb6eacdb135afd6339451bf
     } else if(mode==3) {
         float t=clamp(strain/.30,0.,1.);
         vec3 cold=vec3(.048,.40,.39), middle=vec3(.98,.71,.26), hot=vec3(.79,.16,.16);
