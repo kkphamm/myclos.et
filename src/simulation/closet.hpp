@@ -59,6 +59,7 @@ private:
     std::vector<float> legInfluence; // Signed skin influence sampled in the neutral leg pose.
     float legAngle=0;
     std::vector<Vec3> forces;
+    std::vector<float> restTriangleArea; // cached for wind pressure
     std::vector<LimbBand> limbBands;
     void draftPanels();
     void draftTrousers();

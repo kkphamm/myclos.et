@@ -281,20 +281,42 @@ void Simulation::step(float dt,float wind,float direction) {
         forces[s.b]=forces[s.b]-acceleration;
     }
     if(wind!=0) {
-        Vec3 flow={std::cos(direction),.12f,std::sin(direction)};
-        for(auto tri:cloth.triangles) {
+        // Quadratic pressure on the flow relative to the moving cloth (air drag), so cloth already
+        // travelling with the wind is pushed less and flapping is damped by the air itself.
+        const Vec3 flow={std::cos(direction),.12f,std::sin(direction)};
+        const float speed=4.f*wind; // m/s of the breeze; relative flow is measured in units of it
+        const float invSpeedDt=1.f/(speed*dt);
+        if(restTriangleArea.size()!=cloth.triangles.size()) {
+            restTriangleArea.resize(cloth.triangles.size());
+            for(size_t t=0;t<cloth.triangles.size();++t) {
+                const auto& tri=cloth.triangles[t];
+                restTriangleArea[t]=std::max(1e-8f,length(cross(restPositions[tri[1]]-restPositions[tri[0]],
+                                                                restPositions[tri[2]]-restPositions[tri[0]])));
+            }
+        }
+        // The body shelters the far side: panels facing away from the wind get a weaker push.
+        Vec3 centre{};
+        for(const Vec3& q:p) centre=centre+q;
+        centre=centre*(1.f/std::max<size_t>(1,p.size()));
+        for(size_t t=0;t<cloth.triangles.size();++t) {
+            const auto& tri=cloth.triangles[t];
             Vec3 normal=cross(p[tri[1]]-p[tri[0]],p[tri[2]]-p[tri[0]]);
             float area=length(normal);
             if(area<1e-9f) continue;
-            float pressure=dot(normal,flow)/area;
+            const Vec3 moved=(p[tri[0]]-previous[tri[0]])+(p[tri[1]]-previous[tri[1]])+(p[tri[2]]-previous[tri[2]]);
+            const Vec3 relative=flow-moved*(invSpeedDt/3.f);
+            float pressure=dot(normal,relative)/area;
+            const Vec3 middle=(p[tri[0]]+p[tri[1]]+p[tri[2]])*(1.f/3.f);
+            const float facing=(middle.x-centre.x)*flow.x+(middle.z-centre.z)*flow.z; // >0 on the lee side
+            const float shelter=facing>0 ? std::max(.35f,1.f-facing*12.f) : 1.f;
             // Lump the triangle pressure across its vertices. Rest-area scaling approximates local mass.
-            float restArea=length(cross(restPositions[tri[1]]-restPositions[tri[0]],restPositions[tri[2]]-restPositions[tri[0]]));
-            Vec3 acceleration=normal*(wind*pressure*std::abs(pressure)*2.f*inverseDensity/std::max(restArea,1e-8f));
+            Vec3 acceleration=normal*(shelter*wind*pressure*std::abs(pressure)*2.f*inverseDensity/restTriangleArea[t]);
             for(int i:tri) forces[i]=forces[i]+acceleration;
         }
     }
     // HW4 damped Verlet. The preset is a fraction of velocity lost per 120 Hz step.
-    const float damping=std::pow(1.f-fabric->damping,120.f*dt);
+    // In wind the air drag above damps flapping, so the cloth keeps more of its own motion.
+    const float damping=std::pow(1.f-fabric->damping*(wind!=0?.55f:1.f),120.f*dt);
     const float dtSquared=dt*dt;
     for(int i=0;i<int(p.size());++i) {
         if(anchored[i]) continue;
