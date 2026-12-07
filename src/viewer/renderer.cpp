@@ -431,7 +431,7 @@ void Renderer::drawGarment(const Simulation& sim) {
 
 void Renderer::draw(Target& t,int width,int height,const Mesh& body,float heightCm,
                     const Simulation* selected,const Simulation* other,Camera cam,bool heatmap,
-                    const Hair* hair,bool grayBackdrop) {
+                    const Hair* hair,bool grayBackdrop,float bob) {
     if(width<1 || height<1) return;
     GLState state;
     if(!t.framebuffer) {
@@ -498,7 +498,12 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
     float bodyHeight=heightCm*.01f;
     // Keep each contact shadow beneath its sole as the figure orbits.
     float left[]={1.f,1.f}, right[]={-1.f,-1.f}, bottom[]={1.f,1.f}, top[]={-1.f,-1.f};
-    for(Vec3 p:body.positions) if(p.y<bodyHeight*.006f) {
+    float sole[]={0.f,0.f};
+    if(grayBackdrop) {
+        sole[0]=sole[1]=bodyHeight;
+        for(Vec3 p:body.positions) sole[p.x>0]=std::min(sole[p.x>0],p.y);
+    }
+    for(Vec3 p:body.positions) if(p.y<sole[p.x>0]+bodyHeight*.006f) {
         const int i=p.x>0;
         float u=cy*p.x-sy*p.z, v=-sp*(sy*p.x+cy*p.z);
         left[i]=std::min(left[i],u); right[i]=std::max(right[i],u);
@@ -534,6 +539,7 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
     glUniform1i(modeLoc,0);
     glUniform1i(grayBackdropLoc,grayBackdrop);
     glDrawArrays(GL_TRIANGLES,0,3);
+    if(bob!=0) glUniform1f(focusLoc,focus-bob);
     glBindVertexArray(vao); glBindBuffer(GL_ARRAY_BUFFER,vbo);
     glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL);
     glUniform1i(modeLoc,1);

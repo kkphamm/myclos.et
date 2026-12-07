@@ -15,6 +15,15 @@ public:
 private:
     float pivotX,pivotY,sine,cosine;
 };
+class LegSwing {
+public:
+    LegSwing(Body body,float degrees);
+    static float influence(float x,float legWeight);
+    Vec3 apply(Vec3 point,float influence) const;
+    Vec3 inverse(Vec3 point,float influence) const;
+private:
+    float pivotY,cosineDelta,sine;
+};
 // Display-only hair shell. It is never part of the collision field.
 struct Hair {
     Mesh mesh;

@@ -14,6 +14,7 @@
 #include <ImageIO/ImageIO.h>
 #endif
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <iomanip>
 #include <limits>
@@ -26,6 +27,8 @@
 
 namespace closet {
 namespace {
+constexpr int firstWalkStage=15;
+
 void saveFrame(const std::filesystem::path& file,int w,int h,GLuint framebuffer=0) {
     std::vector<unsigned char> pixels(size_t(w)*h*4);
     glBindFramebuffer(GL_READ_FRAMEBUFFER,framebuffer);
@@ -186,13 +189,24 @@ void CaptureReplay::applyControls(Ui& ui) const {
     if(stage==14){ui.demo=true; ui.store=false;}
 }
 
-bool CaptureReplay::saveIfReady(bool previewsReady,int width,int height) {
-    if(directory.empty() || ++renderedFrames<14 || !previewsReady) return false;
-    const char* names[]={"try-on","waist-edit","stretch","store","skirt","store-warm","mens-closet","mens-try-on","pants-only","empty-outfit","oversized-outfit","jogger-outfit","skirt-only","arm-lift","demo"};
+double CaptureReplay::clampWalkTime(double walkTime) const {
+    return stage>=firstWalkStage ? std::min(walkTime,nextWalkFrame) : walkTime;
+}
+
+bool CaptureReplay::saveIfReady(bool previewsReady,int width,int height,double walkTime) {
+    if(directory.empty()) return false;
+    const bool frameReady=stage<firstWalkStage ? ++renderedFrames>=14 : walkTime>=nextWalkFrame;
+    if(!frameReady || !previewsReady) return false;
+    const char* names[]={"try-on","waist-edit","stretch","store","skirt","store-warm","mens-closet","mens-try-on",
+                         "pants-only","empty-outfit","oversized-outfit","jogger-outfit","skirt-only","arm-lift","demo",
+                         "demo-walk-a","demo-walk-b"};
     const auto path=directory/(std::string(names[stage])+".png");
     saveFrame(path,width,height);
     std::cout<<"Captured "<<path.string()<<" ("<<width<<"x"<<height<<")\n";
     renderedFrames=0;
+    // Take the next full extension after demo.png, then the opposite extension.
+    if(stage==firstWalkStage-1) nextWalkFrame=std::floor(walkTime-.25)+1.25;
+    if(stage==firstWalkStage) nextWalkFrame+=.5;
     return ++stage==int(std::size(names));
 }
 

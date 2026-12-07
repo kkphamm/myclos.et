@@ -62,7 +62,7 @@ Tab and Shift-Tab move keyboard focus. Space activates focused buttons. Use arro
 
 ## Verification and replay
 
-Run from the implementation directory. The capture command renders the actual app through a hidden OpenGL window and writes fourteen PNGs to the chosen directory. It replays the body change, orbit, size switch, stretch and wind, the women's closet, the selected skirt, its cached previews, the men's closet and fitting, removing each layer, three tee-and-trouser combinations, and arm lift. The capture and benchmark commands replace their named output files.
+Run from the implementation directory. The capture command renders the actual app through a hidden OpenGL window and writes seventeen PNGs to the chosen directory. It replays the body change, orbit, size switch, stretch and wind, the women's closet, the selected skirt, its cached previews, the men's closet and fitting, removing each layer, three tee-and-trouser combinations, arm lift, and demo mode. `demo-walk-a.png` and `demo-walk-b.png` show opposite ends of the stride, half a second apart. The capture and benchmark commands replace their named output files.
 
 ```sh
 ctest --test-dir build --output-on-failure

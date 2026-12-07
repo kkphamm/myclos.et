@@ -39,6 +39,7 @@ constexpr std::array<int,3> maleEyeFaces[]={
 };
 constexpr float packedUnit=.0001f;
 constexpr float authoredHeight=1.70f;
+constexpr float legPivotZ=.012f;
 
 // Monotone Hermite interpolation gives adjacent tape sections a shared slope.
 struct GirthProfile {
@@ -93,6 +94,30 @@ Vec3 ArmRotation::apply(Vec3 p,int side) const {
 Vec3 ArmRotation::blend(Vec3 p,float weight) const {
     using namespace cloth_math;
     return weight==0?p:p+(apply(p,p.x<0?-1:1)-p)*weight;
+}
+
+LegSwing::LegSwing(Body body,float degrees)
+    : pivotY(body.height*.00505f),
+      cosineDelta(std::cos(degrees*cloth_math::pi/180.f)-1.f),
+      sine(std::sin(degrees*cloth_math::pi/180.f)) {}
+
+float LegSwing::influence(float x,float legWeight) {
+    // Skin and fabric bridge the two hips at the centerline.
+    return legWeight*(2.f*cloth_math::smoothBetween(-.045f,.045f,x)-1.f);
+}
+
+Vec3 LegSwing::apply(Vec3 p,float influence) const {
+    if(influence==0 || sine==0) return p;
+    const float a=1.f+std::abs(influence)*cosineDelta,b=influence*sine;
+    const float y=p.y-pivotY,z=p.z-legPivotZ;
+    return {p.x,pivotY+a*y-b*z,legPivotZ+b*y+a*z};
+}
+
+Vec3 LegSwing::inverse(Vec3 p,float influence) const {
+    if(influence==0 || sine==0) return p;
+    const float a=1.f+std::abs(influence)*cosineDelta,b=influence*sine;
+    const float y=p.y-pivotY,z=p.z-legPivotZ,scale=1.f/(a*a+b*b);
+    return {p.x,pivotY+(a*y+b*z)*scale,legPivotZ+(a*z-b*y)*scale};
 }
 
 float fittedHeightAt(float y,float sourceHeight,float targetHeight) {

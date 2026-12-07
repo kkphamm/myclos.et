@@ -33,6 +33,7 @@ if(BUILD_TESTING)
   target_link_libraries(mycloset_fit_check PRIVATE cloth)
   add_test(NAME garment_body_surface COMMAND mycloset_fit_check)
   add_test(NAME garment_body_edits COMMAND mycloset_fit_check --edits)
+  add_test(NAME garment_walk COMMAND mycloset_fit_check --walk)
   add_test(NAME layered_outfits COMMAND mycloset_fit_check --outfits)
 endif()
 
