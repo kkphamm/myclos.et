@@ -92,8 +92,13 @@ void Simulation::draftTrousers() {
     std::array<Vec3,legCols> profile{};
     for(int k=0;k<legCols;++k) {
         float a=2*pi*k/legCols, x=-std::cos(a);
-        // The pressed trouser leg has distinct front and back creases along the fabric grain.
-        float crease=design.cut==Cut::Trousers ? 1.f-.22f*std::abs(x) : 1.f;
+        // Round the peak of the pressed crease over a few columns on either side.
+        constexpr float creaseRadius=.12f;
+        const float across=std::abs(x);
+        const float rounded=across<creaseRadius
+            ? across*across/(2.f*creaseRadius)
+            : across-.5f*creaseRadius;
+        const float crease=design.cut==Cut::Trousers ? 1.f-.22f*rounded/(1.f-.5f*creaseRadius) : 1.f;
         profile[k]={x,0,legDepth*std::sin(a)*crease};
     }
     float legUnit=0;
@@ -115,8 +120,11 @@ void Simulation::draftTrousers() {
             const float rearRise=.020f*std::max(0.f,-std::sin(a));
             Vec3 p{-radius*std::cos(a),waistY-.13f*t+rearRise,hipDepth*radius*std::sin(a)};
             if(row>hipRow) {
-                float s=float(row-hipRow)/(forkRow-hipRow);
-                p=p*(1-s)+fork(c)*s;
+                const float s=float(row-hipRow)/(forkRow-hipRow);
+                const Vec3 crotch=fork(c);
+                // Round the seat into the leg openings while keeping vertical ring spacing.
+                const float across=s*s*(3.f-2.f*s);
+                p={blend(p.x,crotch.x,across),blend(p.y,crotch.y,s),blend(p.z,crotch.z,across)};
             }
             ring[c]=int(cloth.positions.size());
             cloth.positions.push_back(p);

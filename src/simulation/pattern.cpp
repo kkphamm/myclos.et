@@ -37,14 +37,19 @@ bool neckband(int vertex) {
     return row>=rows-3*Simulation::detail && row<=rows &&
         std::min(col,halfCols-col)>=11*Simulation::detail;
 }
-float tankTop(float sideAngle,float neckline,float underarm,float shoulder,int outer,int inner,bool racerback) {
+float tankTop(float sideAngle,float neckline,float underarm,float shoulder,int outer,int inner,bool racerback,bool roundStrap) {
     // sideAngle runs from the side seam to the center of one pattern panel.
     const float outerAngle=2.f*outer/halfCols,innerAngle=2.f*inner/halfCols;
     const float outerY=shoulder-.012f,innerY=shoulder;
     if(sideAngle<outerAngle) {
         float t=sideAngle/outerAngle;
-        const float arc=t*t;
-        return blend(underarm,outerY,racerback?arc*arc:arc);
+        const float square=t*t;
+        const float arc=racerback?square*square:square;
+        // Round the last part of the armhole into the shoulder strap.
+        constexpr float shoulderBlend=.35f;
+        const float u=std::max(0.f,(t-(1.f-shoulderBlend))/shoulderBlend);
+        const float rounded=arc+(roundStrap?(racerback?4.f:2.f)*shoulderBlend*u*u*(1.f-u):0.f);
+        return blend(underarm,outerY,rounded);
     }
     if(sideAngle<=innerAngle) return outerY+(innerY-outerY)*(sideAngle-outerAngle)/(innerAngle-outerAngle);
     float t=std::cos(sideAngle*pi*.5f)/std::cos(innerAngle*pi*.5f);
@@ -264,7 +269,7 @@ void Simulation::draftPanels() {
             // One level ring just below the armholes measures exactly twice the published flat width.
             float sideAngle=2.f*std::min(c%halfCols,halfCols-c%halfCols)/halfCols;
             const bool racerBackPanel=racerback && cz<0;
-            float top=tankTop(sideAngle,cz>0?frontTop:backTop,underarm,shoulder,outer,inner,racerBackPanel);
+            float top=tankTop(sideAngle,cz>0?frontTop:backTop,underarm,shoulder,outer,inner,racerBackPanel,!ribbed);
             // The ribbed tank has a modest shirttail hem that rises at each side seam.
             const float hemRise=ribbed?.024f:(racerback?.047f:0.f);
             float bottom=hem+hemRise*std::pow(std::abs(sx),6.f);
@@ -297,8 +302,12 @@ void Simulation::draftPanels() {
                 if(k<inner) rim=blend(outerStrap,innerStrap,(k-outer)/(inner-outer));
                 if(k<outer) {
                     const float t=k/outer;
-                    rim=blend(radius,outerStrap,t);
-                    if(racerBackPanel) rim-=.074f*std::sin(pi*t);
+                    // Front and back share the underarm vertex. Flatten the lateral
+                    // tangent there so the armhole leaves the side seam smoothly.
+                    const float taper=std::max(0.f,1.f-2.5f*t);
+                    const float rounded=ribbed?t:t*(1.f-taper*taper);
+                    rim=blend(radius,outerStrap,rounded);
+                    if(racerBackPanel) rim-=.074f*std::sin(pi*rounded);
                 }
                 if(racerBackPanel && k>inner) rim*=backInset;
                 pos.x=std::copysign(blend(std::abs(pos.x),rim,smoothBetween(bustRow,rows,float(row))),sx);
@@ -337,10 +346,11 @@ void Simulation::draftPanels() {
                 rim={side*(shoulderX+(neckHalf-shoulderX)*t),shoulderY+(neckY-shoulderY)*t,
                      front*blend(.050f,.018f,t)};
             } else {
-                float t=(k-inner)/(halfCols*.5f-inner);
-                const float arc=std::sqrt(std::max(0.f,1.f-(1-t)*(1-t)));
-                // Draft the crew opening at the neck base before the cloth takes load.
-                rim={side*neckHalf*(1-t),neckY-(front>0?.024f:.006f)*arc,
+                // Use even angular spacing around the opening. Uniform lateral spacing
+                // leaves a long first edge where the collar turns into the shoulder.
+                const float angle=(pi*.5f)*(k-inner)/(halfCols*.5f-inner);
+                const float arc=std::sin(angle);
+                rim={side*neckHalf*std::cos(angle),neckY-(front>0?.024f:.006f)*arc,
                      front*(.018f+(front>0?.054f:.029f)*arc)};
             }
             float ratio=float(row-bustRow)/(rows-bustRow);

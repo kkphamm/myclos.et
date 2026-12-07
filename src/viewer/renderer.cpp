@@ -417,8 +417,25 @@ void Renderer::upload(const Mesh& mesh,const Simulation* sim,const std::vector<f
     }
     for(const auto& f:mesh.triangles) {
         auto& a=vertices[f[0]]; auto& b=vertices[f[1]]; auto& c=vertices[f[2]];
-        Vec3 normal=cross(sub(b.p,a.p),sub(c.p,a.p));
-        add(a.n,normal); add(b.n,normal); add(c.n,normal);
+        const Vec3 ab=sub(b.p,a.p), ac=sub(c.p,a.p);
+        const Vec3 normal=cross(ab,ac);
+        if(!sim) {
+            add(a.n,normal); add(b.n,normal); add(c.n,normal);
+            continue;
+        }
+        const float area=length(normal);
+        if(area<=1.e-10f) continue;
+        const Vec3 bc=sub(c.p,b.p);
+        const auto dot=[](Vec3 u,Vec3 v) { return u.x*v.x+u.y*v.y+u.z*v.z; };
+        // Weight a cloth face by its corner angles. Large triangles at transitions
+        // otherwise dominate the lighting of their smaller neighbors.
+        const Vec3 unit{normal.x/area,normal.y/area,normal.z/area};
+        const float angleA=std::atan2(area,dot(ab,ac));
+        const float angleB=std::atan2(area,-dot(ab,bc));
+        const float angleC=3.14159265f-angleA-angleB;
+        add(a.n,{unit.x*angleA,unit.y*angleA,unit.z*angleA});
+        add(b.n,{unit.x*angleB,unit.y*angleB,unit.z*angleB});
+        add(c.n,{unit.x*angleC,unit.y*angleC,unit.z*angleC});
     }
     for(auto& v:vertices) {
         const float len=length(v.n);

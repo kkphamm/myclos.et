@@ -316,7 +316,9 @@ void Simulation::step(float dt,float wind,float direction) {
         seated.y=std::min(seated.y,ceiling);
         seated.z=side*std::min(side*seated.z,depth);
         seated.z=contact.panelDepth(seated,side,clearance+.0015f);
-        p[i]=project(seated,clearance);
+        // Release the shaping guide gradually toward the bust ring.
+        const float influence=smoothBetween(measureRow,measureRow+5*detail,float(i/ringSize));
+        p[i]=project(p[i]+(seated-p[i])*influence,clearance);
     }
     // HW4 Provot (1995) strain limiting. As in Wang et al. (2010), projections
     // handle large strains and bends without making the explicit forces very stiff.
