@@ -16,9 +16,11 @@ void section(const char* name) {
 }
 void rule() { gap(5); ImGui::Separator(); gap(6); }
 
+} // namespace
+
 // Reads like a menu line: optional number, name, a rule leading to the value.
-void slider(const char* name,float& value,float low,float high,const char* format,bool integral=true,
-            float displayScale=1,int number=0) {
+void slider(const char* name,float& value,float low,float high,const char* format,bool integral,
+            float displayScale,int number) {
     ImGui::PushID(name);
     auto* dl=ImGui::GetWindowDrawList();
     const ImVec2 p=ImGui::GetCursorScreenPos();
@@ -69,6 +71,8 @@ void toggle(const char* name,bool& state) {
     focusOutline(dl,p,{r,p.y+25},4);
 }
 
+namespace {
+
 void outfitRow(Ui& ui,int slot) {
     bool bottom=slot==1;
     ImGui::PushID(bottom?"Bottom":"Top");
@@ -83,7 +87,7 @@ void outfitRow(Ui& ui,int slot) {
         if(ImGui::Selectable("None",worn<0)) ui.remove(slot);
         if(worn<0) ImGui::SetItemDefaultFocus();
         for(size_t i=0;i<items.size();++i) {
-            if(items[i].bottom()!=bottom) continue;
+            if(items[i].bottom()!=bottom || items[i].hidden) continue;
             std::string option=std::string(items[i].name)+(items[i].mens?"  ·  Men":"  ·  Women");
             if(ImGui::Selectable(option.c_str(),worn==int(i))) {
                 ui.wear(int(i)); ui.store=false;
@@ -139,9 +143,6 @@ void inspector(Ui& ui,float x,float width,float height) {
     ImGui::SameLine(0,5);
     if(choice("Masculine",ui.masculine,half)) ui.setModel(true);
     gap(5);
-    slider("arm lift",ui.body.armAngle,minimumBody.armAngle,maximumBody.armAngle,"%.0f°");
-    ImGui::SetItemTooltip("Raise both arms from the default pose");
-    gap(5);
     section("BODY MEASUREMENTS");
     gap(2);
     // The body stays in whole centimetres; inches only change the readout.
@@ -163,11 +164,11 @@ void inspector(Ui& ui,float x,float width,float height) {
             slider("direction",degrees,-180,180,"%.0f deg");
             ui.direction=degrees/57.2957795f;
         }
+        toggle("walk",ui.walk);
         rule();
         section("View");
         toggle("Wireframe",ui.wireframe);
         toggle("Turntable",ui.turntable);
-        toggle("Hair",ui.hair);
     }
     ImGui::EndChild();
     ImGui::PopStyleVar();

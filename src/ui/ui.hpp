@@ -8,7 +8,7 @@ constexpr float scrollScale=.4f; // wheel/trackpad scroll speed relative to ImGu
 struct Ui {
     Body body{};
     // Slot 0 holds a top, slot 1 a bottom. A negative item leaves the slot empty.
-    std::array<int,2> worn{0,2}, garmentSizes{1,1};
+    std::array<int,2> worn{4,2}, garmentSizes{1,1};
     int slot=0;
     int item() const { return worn[slot]; }
     int size() const { return garmentSizes[slot]; }
@@ -20,7 +20,7 @@ struct Ui {
         worn.at(which)=-1;
         slot=worn[1-which]>=0 ? 1-which : which;
     }
-    bool store=false, heatmap=false, wind=false, wireframe=false, turntable=false, hair=false;
+    bool store=false, heatmap=false, wind=false, wireframe=false, turntable=false, hair=false, walk=false;
     bool demo=false;
     bool mensCollection=false, masculine=false, inches=false;
     struct LinkImport {

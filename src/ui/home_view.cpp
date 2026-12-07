@@ -36,11 +36,6 @@ bool enterButton(float x,float y,float w,float h) {
     return clicked;
 }
 
-void feature(ImDrawList* dl,float x,float y,float w,const char* number,const char* title,const char* body) {
-    tracked(dl,{x,y},mono,10,wine,number,1.4f);
-    label(dl,{x,y+18},bold,15,ink,title);
-    dl->AddText(sans,13,{x,y+40},muted,body,nullptr,w);
-}
 } // namespace
 
 std::array<int,2> heroSize(float width,float height) {
@@ -74,7 +69,7 @@ void home(Ui& ui,unsigned texture) {
     const float x=std::clamp(display.x*.06f,40.f,96.f);
     const float colW=std::max(260.f,hero.top.x-x-std::clamp(display.x*.05f,32.f,80.f));
     const float titleSize=std::clamp(colW*.2f,64.f,104.f);
-    const float blockH=titleSize*1.62f+300;
+    const float blockH=titleSize*1.62f+200;
     float y=std::max(48.f,(display.y-blockH)*.45f);
 
     tracked(dl,{x+3,y},mono,11,muted,"CS184  ·  FALL 2026  ·  FINAL PROJECT",1.6f);
@@ -96,12 +91,6 @@ void home(Ui& ui,unsigned texture) {
     }
     y+=64;
     tracked(dl,{x+5,y},mono,10,muted,"OR PRESS RETURN",1.4f);
-    y+=44;
-
-    const float fw=std::min(150.f,(colW-36)/3);
-    feature(dl,x+3,y,fw,"01","Your body","Height, chest, waist and hips shape the form.");
-    feature(dl,x+3+fw+18,y,fw,"02","Real sizes","Garments cut from size charts in S, M and L.");
-    feature(dl,x+3+2*(fw+18),y,fw,"03","Live cloth","Mass-spring cloth with body collisions.");
 
     tracked(dl,{x+3,display.y-std::clamp(display.y*.05f,28.f,44.f)},mono,10,muted,
             "KENNY PHAM  ·  AIDEN SOLOMON  ·  JESLYN NGUYEN  ·  JUNEHEE LEE",1.4f);

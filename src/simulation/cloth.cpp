@@ -35,7 +35,7 @@ Gust windGust(double t,float strength,float direction) {
     return {strength*scale,direction+.32f*(valueNoise(.35*t+53)-.5f)};
 }
 
-Vec3 Simulation::projectCloth(Vec3 p,float gap) const {
+Vec3 Simulation::projectRest(Vec3 p,float gap) const {
     const auto& design=*garment;
     if(design.pants() && p.y<.15f) {
         const float ankle=design.cut==Cut::Joggers?.00032f*body.height:0.f;
@@ -45,6 +45,45 @@ Vec3 Simulation::projectCloth(Vec3 p,float gap) const {
         return p;
     }
     return contact.project(p,gap);
+}
+
+// The distance field stays in the rest pose: a point near a walking limb is carried back to the
+// rest limb, resolved there, and the correction is carried forward again.
+Vec3 Simulation::projectCloth(Vec3 p,float gap) const {
+    if(!walk.active()) return projectRest(p,gap);
+    auto w=walk.weight(p);
+    if(garment->bottom()) w[0]=0; // a hand swinging past the hip must not drag a skirt or trousers
+    if(w[0]==0 && w[1]==0) return projectRest(p,gap);
+    const Vec3 rest=walk.unpose(p,w),fixed=projectRest(rest,gap);
+    const Vec3 moved=fixed-rest;
+    if(dot(moved,moved)==0) return p;
+    return p+walk.pose(fixed,w)-walk.pose(rest,w);
+}
+
+// How far the walking skin under a point moved during the last step.
+Vec3 Simulation::bodyMotion(Vec3 p) const {
+    if(!walk.active() && !walkBefore.active()) return {};
+    auto w=walk.active()?walk.weight(p):walkBefore.weight(p);
+    if(garment->bottom()) w[0]=0;
+    const Vec3 rest=walk.unpose(p,w);
+    return walk.pose(rest,w)-walkBefore.pose(rest,w);
+}
+
+void Simulation::walkTo(const Walk& next) {
+    walkBefore=walk;
+    if(!walk.active() && !next.active()) return;
+    // Sleeves and trouser legs ride with their limb; the rest of the garment meets it through contact.
+    for(const auto& band:limbBands) for(int j=band.first;j<band.first+band.count;++j) {
+        if(anchored[j]) continue;
+        const Vec3 p=cloth.positions[j];
+        auto w=next.active()?next.weight(p):walk.weight(p);
+        if(garment->bottom()) w[0]=0;
+        const Vec3 rest=walk.unpose(p,w);
+        const Vec3 delta=next.pose(rest,w)-walk.pose(rest,w);
+        cloth.positions[j]=p+delta;
+        previous[j]=previous[j]+delta;
+    }
+    walk=next;
 }
 
 void Simulation::updateBody(Body b) {
@@ -60,6 +99,8 @@ float Simulation::supportOffset(Body form,const BodyContact& fitted) const {
 
 void Simulation::updateBody(Body b,const BodyContact& fitted) {
     stopLegSwing();
+    walkTo(Walk{}); // refit from the rest pose; the next walking step poses the new body
+    walkBefore=walk;
     const float beforeOffset=supportOffset(body,contact);
     const float lift=supportOffset(b,fitted)-beforeOffset;
     const auto& design=*garment;
@@ -281,20 +322,42 @@ void Simulation::step(float dt,float wind,float direction) {
         forces[s.b]=forces[s.b]-acceleration;
     }
     if(wind!=0) {
-        Vec3 flow={std::cos(direction),.12f,std::sin(direction)};
-        for(auto tri:cloth.triangles) {
+        // Quadratic pressure on the flow relative to the moving cloth (air drag), so cloth already
+        // travelling with the wind is pushed less and flapping is damped by the air itself.
+        const Vec3 flow={std::cos(direction),.12f,std::sin(direction)};
+        const float speed=4.f*wind; // m/s of the breeze; relative flow is measured in units of it
+        const float invSpeedDt=1.f/(speed*dt);
+        if(restTriangleArea.size()!=cloth.triangles.size()) {
+            restTriangleArea.resize(cloth.triangles.size());
+            for(size_t t=0;t<cloth.triangles.size();++t) {
+                const auto& tri=cloth.triangles[t];
+                restTriangleArea[t]=std::max(1e-8f,length(cross(restPositions[tri[1]]-restPositions[tri[0]],
+                                                                restPositions[tri[2]]-restPositions[tri[0]])));
+            }
+        }
+        // The body shelters the far side: panels facing away from the wind get a weaker push.
+        Vec3 centre{};
+        for(const Vec3& q:p) centre=centre+q;
+        centre=centre*(1.f/std::max<size_t>(1,p.size()));
+        for(size_t t=0;t<cloth.triangles.size();++t) {
+            const auto& tri=cloth.triangles[t];
             Vec3 normal=cross(p[tri[1]]-p[tri[0]],p[tri[2]]-p[tri[0]]);
             float area=length(normal);
             if(area<1e-9f) continue;
-            float pressure=dot(normal,flow)/area;
+            const Vec3 moved=(p[tri[0]]-previous[tri[0]])+(p[tri[1]]-previous[tri[1]])+(p[tri[2]]-previous[tri[2]]);
+            const Vec3 relative=flow-moved*(invSpeedDt/3.f);
+            float pressure=dot(normal,relative)/area;
+            const Vec3 middle=(p[tri[0]]+p[tri[1]]+p[tri[2]])*(1.f/3.f);
+            const float facing=(middle.x-centre.x)*flow.x+(middle.z-centre.z)*flow.z; // >0 on the lee side
+            const float shelter=facing>0 ? std::max(.35f,1.f-facing*12.f) : 1.f;
             // Lump the triangle pressure across its vertices. Rest-area scaling approximates local mass.
-            float restArea=length(cross(restPositions[tri[1]]-restPositions[tri[0]],restPositions[tri[2]]-restPositions[tri[0]]));
-            Vec3 acceleration=normal*(wind*pressure*std::abs(pressure)*2.f*inverseDensity/std::max(restArea,1e-8f));
+            Vec3 acceleration=normal*(shelter*wind*pressure*std::abs(pressure)*2.f*inverseDensity/restTriangleArea[t]);
             for(int i:tri) forces[i]=forces[i]+acceleration;
         }
     }
     // HW4 damped Verlet. The preset is a fraction of velocity lost per 120 Hz step.
-    const float damping=std::pow(1.f-fabric->damping,120.f*dt);
+    // In wind the air drag above damps flapping, so the cloth keeps more of its own motion.
+    const float damping=std::pow(1.f-fabric->damping*(wind!=0?.55f:1.f),120.f*dt);
     const float dtSquared=dt*dt;
     for(int i=0;i<int(p.size());++i) {
         if(anchored[i]) continue;
@@ -393,8 +456,12 @@ void Simulation::step(float dt,float wind,float direction) {
             // HW4 friction scales contact motion relative to the previous position.
             // The skinned-body distance field gives the direction for tangential slip.
             Vec3 n=touch*(1.f/gap);
-            float vn=dot(v,n);
-            previous[i]=p[i]-(v-n*vn)*slip-n*(std::max(vn,0.f)*.2f);
+            // As in XRTailor's obstacle friction, slip is measured against the moving body surface,
+            // so a walking limb drags the cloth resting on it.
+            const Vec3 surface=bodyMotion(p[i]);
+            const Vec3 relative=v-surface;
+            float vn=dot(relative,n);
+            previous[i]=p[i]-surface-(relative-n*vn)*slip-n*(std::max(vn,0.f)*.2f);
             const Vec3 rest=restPoint(p[i]);
             float depth=length(contact.project(rest,0)-rest);
             if(depth>1e-5f) { ++insideCount; maxPenetration=std::max(maxPenetration,depth); }

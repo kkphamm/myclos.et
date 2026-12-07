@@ -33,5 +33,6 @@ const AvatarRest& avatarRest(bool masculine);
 float fittedHeightAt(float y,float sourceHeight,float targetHeight);
 Mesh displayBodyMesh(const Mesh& skin,bool masculine,float heightCm);
 Hair displayHair(const Mesh& skin,bool masculine);
+WalkRig walkRig(const Mesh& skin,bool masculine);
 BodyContact fittingContact(const Mesh& skin,bool masculine);
 }

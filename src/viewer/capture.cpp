@@ -252,7 +252,6 @@ void captureFitReport(const std::filesystem::path& directory,bool heroes) {
         if(heightCm>0) body.height=heightCm;
         const auto avatar=bodyMesh(body,male);
         const auto display=displayBodyMesh(avatar,male,body.height);
-        const auto hair=displayHair(avatar,male);
         const auto form=measureBody(avatar,male);
         const auto contact=fittingContact(avatar,male);
         Simulation top(body,topItem,topSize,male,contact);
@@ -289,7 +288,7 @@ void captureFitReport(const std::filesystem::path& directory,bool heroes) {
         if(bottom) reportCloth(*bottom,avatar,form,contact,presetsNames[preset],outfit,steps,settled);
         for(int view=0;view<3;++view) {
             renderer.draw(target,width,height,display,body.height,&top,bottom?&*bottom:nullptr,
-                          {view*cloth_math::pi*.5f,0,1},false,&hair);
+                          {view*cloth_math::pi*.5f,0,1},false);
             saveFrame(directory/(stem+'-'+views[view]+".png"),width,height,target.framebuffer);
         }
         std::cout.flush();
@@ -369,7 +368,6 @@ void captureSliderReport(const std::filesystem::path& directory) {
         body.*field.member=(maximum?maximumBody:minimumBody).*field.member;
         const auto skin=bodyMesh(body,male);
         const auto display=displayBodyMesh(skin,male,body.height);
-        const auto hair=displayHair(skin,male);
         const auto contact=fittingContact(skin,male);
         const bool pose=field.member==&Body::armAngle;
         const int width=pose?720:480;
@@ -382,9 +380,9 @@ void captureSliderReport(const std::filesystem::path& directory) {
         }
         if(!finiteState(top) || !finiteState(bottom)) throw std::runtime_error("Invalid slider report drape");
         const auto stem=std::string(male?"masculine-":"feminine-")+field.name+(maximum?"-max":"-min");
-        renderer.draw(target,width,height,display,body.height,&top,&bottom,{.16f,0,1},false,&hair);
+        renderer.draw(target,width,height,display,body.height,&top,&bottom,{.16f,0,1},false);
         saveFrame(directory/(stem+"-front.png"),width,height,target.framebuffer);
-        renderer.draw(target,width,height,display,body.height,&top,&bottom,{1.29f,0,1},false,&hair);
+        renderer.draw(target,width,height,display,body.height,&top,&bottom,{1.29f,0,1},false);
         saveFrame(directory/(stem+"-side.png"),width,height,target.framebuffer);
     }
     renderer.release(target);

@@ -5,6 +5,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iterator>
+#include <limits>
 
 namespace closet {
 namespace {
@@ -364,3 +365,118 @@ BodyContact fittingContact(const Mesh& skin,bool masculine) {
     return BodyContact(skin,&avatarRest(masculine).limbWeights,&skin,measured.waist.y);
 }
 } // namespace closet
+
+namespace closet {
+namespace {
+// Rotation about the x axis through the pivot: positive angles carry a hanging limb forward (+z).
+Vec3 swing(Vec3 p,Vec3 pivot,float angle) {
+    const float dy=p.y-pivot.y,dz=p.z-pivot.z,c=std::cos(angle),s=std::sin(angle);
+    return {p.x,pivot.y+dy*c+dz*s,pivot.z+dz*c-dy*s};
+}
+}
+
+WalkRig walkRig(const Mesh& skin,bool masculine) {
+    using namespace cloth_math;
+    const auto& weights=avatarRest(masculine).limbWeights;
+    const size_t n=std::min(weights.size(),skin.positions.size());
+    WalkRig rig;
+    if(n==0) return rig;
+    float bottom=skin.positions[0].y,top=bottom;
+    for(size_t i=0;i<n;++i) {bottom=std::min(bottom,skin.positions[i].y); top=std::max(top,skin.positions[i].y);}
+    const float height=top-bottom,kneeY=bottom+.285f*height;
+    std::array<Vec3,2> shoulder{},hip{},knee{};
+    std::array<int,2> shoulders{},hips{},knees{};
+    float crotch=std::numeric_limits<float>::infinity();
+    for(size_t i=0;i<n;++i) {
+        const Vec3 p=skin.positions[i];
+        const auto w=weights[i];
+        const int s=p.x>0;
+        // Joints sit at the centres of the rings where the skin hands over from torso to limb.
+        if(w[0]>.35f && w[0]<.65f) {shoulder[s]=shoulder[s]+p; ++shoulders[s];}
+        if(w[1]>.35f && w[1]<.65f) {hip[s]=hip[s]+p; ++hips[s];}
+        if(w[1]>.95f && std::abs(p.y-kneeY)<.015f) {knee[s]=knee[s]+p; ++knees[s];}
+        if(w[0]<.5f && w[1]<.5f && std::abs(p.x)<.03f && p.y<bottom+.6f*height) crotch=std::min(crotch,p.y);
+    }
+    rig.crotch=std::isfinite(crotch)?crotch:bottom+.47f*height;
+    for(int s=0;s<2;++s) {
+        const float side=s?1.f:-1.f;
+        rig.shoulder[s]=shoulders[s]?shoulder[s]*(1.f/shoulders[s]):Vec3{side*.18f,bottom+.82f*height,0};
+        rig.hip[s]=hips[s]?hip[s]*(1.f/hips[s]):Vec3{side*.09f,bottom+.50f*height,0};
+        rig.hip[s].y=std::max(rig.hip[s].y,rig.crotch+.04f);
+        rig.knee[s]=knees[s]?knee[s]*(1.f/knees[s]):Vec3{side*.09f,kneeY,0};
+    }
+    // Per height and side: the widest torso point and the innermost arm point.
+    rig.binLow=bottom;
+    const int bins=int(height/rig.binSize)+2;
+    std::vector<std::array<std::array<float,2>,2>> extent(bins,{{{0.f,1e9f},{0.f,1e9f}}});
+    for(size_t i=0;i<n;++i) {
+        const Vec3 p=skin.positions[i];
+        auto& e=extent[std::clamp(int((p.y-bottom)/rig.binSize),0,bins-1)][p.x>0];
+        if(weights[i][0]<.5f) e[0]=std::max(e[0],std::abs(p.x));
+        else e[1]=std::min(e[1],std::abs(p.x));
+    }
+    rig.armSplit.resize(bins);
+    for(int b=0;b<bins;++b) for(int s=0;s<2;++s) {
+        const float torso=extent[b][s][0],arm=extent[b][s][1];
+        auto& split=rig.armSplit[b][s];
+        if(arm>=1e9f) continue;
+        if(arm>torso) {split.at=.5f*(arm+torso); split.width=std::clamp(.5f*(arm-torso),.002f,.01f);}
+        else {split.at=std::abs(rig.shoulder[s].x); split.width=.015f;} // narrow, so the side torso stays put under a swinging arm
+    }
+    return rig;
+}
+
+Walk Walk::at(std::shared_ptr<const WalkRig> rig,float phase,float amount) {
+    Walk walk;
+    walk.rig=std::move(rig);
+    walk.amount=cloth_math::smoothBetween(0,1,amount);
+    for(int s=0;s<2;++s) {
+        const float a=phase+s*cloth_math::pi;
+        walk.leg[s]=walk.amount*(.06f+.26f*std::sin(a));
+        // The knee folds while its leg swings forward and gives a little under load after heel strike.
+        walk.knee[s]=walk.amount*(.06f+.80f*std::pow(std::max(0.f,std::cos(a)),2.f)
+                                  +.14f*std::pow(std::max(0.f,-std::cos(a)),3.f));
+        // Arms swing opposite the same-side leg, a little further forward than back, as people's do.
+        walk.arm[s]=walk.amount*(.04f-.30f*std::sin(a));
+    }
+    return walk;
+}
+
+std::array<float,2> Walk::weight(Vec3 p) const {
+    if(!rig) return {0,0};
+    const int s=p.x>0;
+    float arm=0;
+    const int bin=int(std::floor((p.y-rig->binLow)/rig->binSize));
+    if(bin>=0 && bin<int(rig->armSplit.size())) {
+        const auto split=rig->armSplit[bin][s];
+        if(split.at<1e8f) arm=cloth_math::smoothBetween(split.at-split.width,split.at+split.width,std::abs(p.x));
+    }
+    return {arm,(1-arm)*cloth_math::smoothBetween(rig->crotch+.03f,rig->crotch-.04f,p.y)};
+}
+
+Vec3 Walk::pose(Vec3 p,std::array<float,2> w) const {
+    using namespace cloth_math;
+    if(!active()) return p;
+    const int s=p.x>0;
+    if(w[1]>0) {
+        const float shin=w[1]*smoothBetween(rig->knee[s].y+.03f,rig->knee[s].y-.03f,p.y);
+        p=p+(swing(p,rig->knee[s],-knee[s])-p)*shin;
+        p=p+(swing(p,rig->hip[s],leg[s])-p)*w[1];
+    }
+    if(w[0]>0) p=p+(swing(p,rig->shoulder[s],arm[s])-p)*w[0];
+    return p;
+}
+
+Vec3 Walk::unpose(Vec3 p,std::array<float,2> w) const {
+    using namespace cloth_math;
+    if(!active()) return p;
+    const int s=p.x>0;
+    if(w[0]>0) p=p+(swing(p,rig->shoulder[s],-arm[s])-p)*w[0];
+    if(w[1]>0) {
+        p=p+(swing(p,rig->hip[s],-leg[s])-p)*w[1];
+        const float shin=w[1]*smoothBetween(rig->knee[s].y+.03f,rig->knee[s].y-.03f,p.y);
+        p=p+(swing(p,rig->knee[s],knee[s])-p)*shin;
+    }
+    return p;
+}
+}
