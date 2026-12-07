@@ -25,7 +25,8 @@ Fabric teeFabric(Fabric catalogFabric) {
         static constexpr std::pair<std::string_view,Fabric> names[]={
             {"CottonJersey",Fabric::CottonJersey}, {"RibKnit",Fabric::RibKnit},
             {"PolyBlendAiry",Fabric::PolyBlendAiry}, {"Denim",Fabric::Denim},
-            {"StretchWoven",Fabric::StretchWoven}, {"Silky",Fabric::Silky}
+            {"StretchWoven",Fabric::StretchWoven}, {"Silky",Fabric::Silky},
+            {"CottonPolyKnit",Fabric::CottonPolyKnit}, {"CrispWoven",Fabric::CrispWoven}
         };
         for(const auto& entry:names) if(entry.first==value) return &entry.second;
         throw std::invalid_argument("Unknown MYCLOSET_FABRIC_OVERRIDE preset");
