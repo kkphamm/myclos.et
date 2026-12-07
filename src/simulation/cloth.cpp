@@ -215,9 +215,10 @@ void Simulation::step(float dt,float wind,float direction) {
     }
     // HW4 damped Verlet. The preset is a fraction of velocity lost per 120 Hz step.
     const float damping=std::pow(1.f-fabric->damping,120.f*dt);
+    const float dtSquared=dt*dt;
     for(int i=0;i<int(p.size());++i) {
         if(anchored[i]) continue;
-        Vec3 before=p[i]; p[i]=p[i]+(p[i]-previous[i])*damping+forces[i]*(dt*dt); previous[i]=before;
+        Vec3 before=p[i]; p[i]=p[i]+(p[i]-previous[i])*damping+forces[i]*dtSquared; previous[i]=before;
     }
     // Guide tank panels through the arm gap before resolving edge and triangle contact.
     const float support=.01f*(body.height-170.f)*garment->supportFraction();
@@ -247,6 +248,7 @@ void Simulation::step(float dt,float wind,float direction) {
             const float band=s.rest*s.strainLimit;
             const float compression=s.surface && s.strainLimit<.45f ? s.rest*.015f : band;
             float excess=buckles && !s.surface ? std::max(0.f,error-band) : error-std::clamp(error,-compression,band);
+            if(excess==0.f) continue;
             auto corr=d*(s.stiffness*excess/len*(anchored[s.a]||anchored[s.b]?1.f:.5f));
             if(!anchored[s.a]) p[s.a]=p[s.a]+corr;
             if(!anchored[s.b]) p[s.b]=p[s.b]-corr;

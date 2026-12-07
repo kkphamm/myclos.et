@@ -236,7 +236,7 @@ struct BodyContact::Data {
         for(auto& thread:pool) thread.join();
     }
 
-    float sample(Vec3 p,Vec3& gradient) const {
+    float sample(Vec3 p,Vec3* gradient=nullptr,float threshold=0) const {
         Vec3 q{(p.x-origin.x)*invCell,(p.y-origin.y)*invCell,(p.z-origin.z)*invCell};
         if(q.x<0||q.y<0||q.z<0||q.x>=nx-1||q.y>=ny-1||q.z>=nz-1)
             return std::numeric_limits<float>::infinity();
@@ -247,9 +247,12 @@ struct BodyContact::Data {
         float a0=mix(a[0],a[1],u),a1=mix(a[nx],a[nx+1],u);
         float b0=mix(b[0],b[1],u),b1=mix(b[nx],b[nx+1],u);
         float front=mix(a0,a1,v),back=mix(b0,b1,v);
-        gradient={invCell*mix(mix(a[1]-a[0],a[nx+1]-a[nx],v),mix(b[1]-b[0],b[nx+1]-b[nx],v),w),
-                  invCell*mix(a1-a0,b1-b0,w),invCell*(back-front)};
-        return mix(front,back,w);
+        const float d=mix(front,back,w);
+        if(gradient && !(d>=threshold)) {
+            *gradient={invCell*mix(mix(a[1]-a[0],a[nx+1]-a[nx],v),mix(b[1]-b[0],b[nx+1]-b[nx],v),w),
+                       invCell*mix(a1-a0,b1-b0,w),invCell*(back-front)};
+        }
+        return d;
     }
 };
 
@@ -317,10 +320,11 @@ Vec3 BodyContact::dress(Vec3 p,float clearance,float armGap,bool snug) const {
 
 Vec3 BodyContact::project(Vec3 point,float clearance) const {
     // Newton projection on the trilinear field also handles deep intersections after a body edit.
+    const float threshold=clearance-.000005f;
     for(int pass=0;pass<5;++pass) {
         Vec3 n{};
-        float d=data->sample(point,n);
-        if(d>=clearance-.000005f) return point;
+        float d=data->sample(point,&n,threshold);
+        if(d>=threshold) return point;
         float n2=dot(n,n);
         if(n2<.025f) {n={0,0,1};n2=1;}
         point=offset(point,n,(clearance-d)/std::max(n2,.5f));
@@ -328,14 +332,13 @@ Vec3 BodyContact::project(Vec3 point,float clearance) const {
     // Opposing surfaces in a narrow armpit can leave no feasible offset between them.
     // Escape the medial ridge along the first axis with space for the cloth thickness.
     constexpr Vec3 axes[]={{1,0,0},{-1,0,0},{0,1,0},{0,-1,0},{0,0,1},{0,0,-1}};
-    Vec3 gradient{};
     for(float span=0;;span+=data->cell) {
         for(Vec3 direction:axes) {
-            if(data->sample(offset(point,direction,span),gradient)<clearance) continue;
+            if(data->sample(offset(point,direction,span))<clearance) continue;
             float lo=std::max(0.f,span-data->cell),hi=span;
             for(int i=0;i<7;++i) {
                 float mid=.5f*(lo+hi);
-                if(data->sample(offset(point,direction,mid),gradient)<clearance) lo=mid;
+                if(data->sample(offset(point,direction,mid))<clearance) lo=mid;
                 else hi=mid;
             }
             return offset(point,direction,hi);
@@ -344,9 +347,8 @@ Vec3 BodyContact::project(Vec3 point,float clearance) const {
 }
 
 float BodyContact::panelDepth(Vec3 point,float direction,float clearance) const {
-    Vec3 unused{};
     for(int i=0;i<32;++i) {
-        const float distance=data->sample(point,unused);
+        const float distance=data->sample(point);
         if(distance>=clearance) break;
         point.z+=direction*std::clamp(clearance-distance,.002f,.025f);
     }
