@@ -90,6 +90,8 @@ public:
             bool inFootprint=false;
             for(int k=0;k<3;++k) {
                 Vec3 a=t.p[k],b=t.p[(k+1)%3];
+                // Adjacent triangles must evaluate their shared ray edge in the same order.
+                if(a.y>b.y) std::swap(a,b);
                 if((a.y>p.y)!=(b.y>p.y) && p.x<a.x+(p.y-a.y)*(b.x-a.x)/(b.y-a.y)) inFootprint=!inFootprint;
             }
             if(!inFootprint) continue;

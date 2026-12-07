@@ -76,6 +76,7 @@ if(BUILD_VIEWER)
     src/ui/fitting_view.cpp
     src/ui/closet_view.cpp
     src/ui/fit_controls.cpp
+    src/ui/home_view.cpp
   )
   set_target_properties(mycloset PROPERTIES MACOSX_BUNDLE_BUNDLE_NAME "myclos.et"
     MACOSX_BUNDLE_GUI_IDENTIFIER "local.mycloset.fittingroom")

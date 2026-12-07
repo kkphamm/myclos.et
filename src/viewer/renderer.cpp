@@ -1,4 +1,5 @@
 #include "renderer.hpp"
+#include "simulation/avatar.hpp"
 #ifndef GL_SILENCE_DEPRECATION
 #define GL_SILENCE_DEPRECATION
 #endif
@@ -71,7 +72,7 @@ uniform sampler2DShadow lightDepth;
 uniform sampler2D shirtPrint;
 uniform float printTop;
 uniform vec4 fabric, footShadow[2];
-uniform vec3 tailoring; // Cut, rest seam height and rest hip radius.
+uniform vec4 tailoring; // Cut, rest seam height, rest hip radius and tee sheen.
 uniform vec2 scale;
 uniform float focus;
 out vec4 outColor;
@@ -107,7 +108,8 @@ void main() {
     float sun=0., bias=.00065+.0011*(1.-diffuse);
     for(int y=-1;y<=1;++y) for(int x=-1;x<=1;++x)
         sun+=texture(lightDepth,vec3(lightPoint.xy+vec2(x,y)*texel*2.2,lightPoint.z-bias))/9.;
-    float spec=pow(max(0.,dot(norm,normalize(key+eye))),16.)*sun;
+    float sheen=tailoring.w;
+    float spec=pow(max(0.,dot(norm,normalize(key+eye))),16.+18.*sheen)*sun;
     float rim=pow(1.-max(dot(eye,norm),0.),3.);
     float back=max(dot(norm,normalize(vec3(-.25,.48,-.84))),0.);
     float ambient=(.26+.08*(.5+.5*norm.y))*mix(.74,1.,sun);
@@ -117,8 +119,19 @@ void main() {
     if(mode==1) {
         float softKey=smoothstep(-.22,.86,dot(norm,key));
         float matteLight=(.58+.25*softKey+.11*fill+.05*back)*mix(.91,1.,sun);
+<<<<<<< HEAD
         // Cream jersey over the form: warm in shadow, with a soft fabric sheen at grazing angles.
         col=mix(vec3(.80,.71,.58),vec3(.95,.90,.80),sqrt(matteLight))*sqrt(matteLight)+.035*rim*vec3(1,.95,.86);
+=======
+        col=vec3(.84,.815,.79)*sqrt(matteLight)+.006*rim;
+    } else if(mode==5) {
+        // Hair: strands run down each column, with a soft sheen along the key light.
+        float strands=.55*rib(yarn.x*14.3239+.35*sin(yarn.y*7.))+.45*rib(yarn.x*37.2+1.3*sin(yarn.y*11.+yarn.x*3.));
+        float sheen=pow(max(0.,dot(norm,normalize(key+eye))),22.)*sun;
+        float softKey=smoothstep(-.3,.9,dot(norm,key));
+        float hairLight=(.42+.42*softKey+.10*fill+.06*back)*mix(.80,1.,sun);
+        col=vec3(.205,.145,.110)*sqrt(hairLight)*(1.+.12*strands)+vec3(.10,.085,.07)*sheen*(.7+.3*strands)+.012*rim;
+>>>>>>> 6551b9db27b9a74c8cb6eacdb135afd6339451bf
     } else if(mode==3) {
         float t=clamp(strain/.30,0.,1.);
         vec3 cold=vec3(.048,.40,.39), middle=vec3(.98,.71,.26), hot=vec3(.79,.16,.16);
@@ -136,7 +149,8 @@ void main() {
             vec2 uv=vec2(yarn.x/.27+.5,(printTop-yarn.y)/.21);
             col*=texture(shirtPrint,uv).rgb;
         }
-        col+=vec3((.007+.021*(1.-fabric.a))*spec+.013*rim);
+        float gloss=mix(.006,.25,sheen*sheen);
+        col+=vec3((sheen>0. ? gloss : .007+.021*(1.-fabric.a))*spec+.013*rim);
         if(tailoring.x==1. && yarn.y>1.32 && abs(yarn.x)<.105) {
             float neckband=1.-smoothstep(.013,.018,edge);
             col*=1.-.12*neckband-.10*stitch(edge-.015);
@@ -346,12 +360,12 @@ void Renderer::release(Target& t) {
     t={};
 }
 
-void Renderer::upload(const Mesh& mesh,const Simulation* sim,const std::vector<float>* trim) {
+void Renderer::upload(const Mesh& mesh,const Simulation* sim,const std::vector<float>* trim,const std::vector<Vec3>* grain) {
     if(mesh.positions.empty() || mesh.triangles.empty()) return;
     vertices.resize(mesh.positions.size());
     for(size_t i=0;i<vertices.size();++i) {
         vertices[i]={mesh.positions[i],{},sim ? sim->stretch[i] : 0.f,
-                     trim ? (*trim)[i] : 0.f,sim ? sim->restPositions[i] : Vec3{}};
+                     trim ? (*trim)[i] : 0.f,grain ? (*grain)[i] : sim ? sim->restPositions[i] : Vec3{}};
     }
     for(const auto& f:mesh.triangles) {
         auto& a=vertices[f[0]]; auto& b=vertices[f[1]]; auto& c=vertices[f[2]];
@@ -396,7 +410,9 @@ void Renderer::drawGarment(const Simulation& sim) {
     }
     const auto& item=items.at(sim.item);
     const std::string_view product=item.productId;
+    const float sheen=item.tee() ? sim.material().sheen : 0.f;
     float textureStrength=product=="427391" ? 1.f : product=="434168" ? .40f : item.bottom() ? .30f : .14f;
+    if(sheen>0.f && sheen<.10f) textureStrength=.65f;
     const bool racerback=product=="433735";
     const float cut=item.tee() ? 1.f : item.cut==Cut::Joggers ? 3.f : item.pants() ? 2.f :
                     item.cut==Cut::Skirt ? 4.f : racerback ? 5.f : 0.f;
@@ -405,7 +421,7 @@ void Renderer::drawGarment(const Simulation& sim) {
     const float seamY=item.cut==Cut::Skirt ? sim.restPositions[lastRing].y :
                       racerback ? sim.restPositions[lastRing+3*Simulation::ringSize/4].y-.090f :
                       sim.restPositions.front().y;
-    glUniform3f(tailoringLoc,cut,seamY,hipRadius);
+    glUniform4f(tailoringLoc,cut,seamY,hipRadius,sheen);
     glUniform4f(colorLoc,item.color.x,item.color.y,item.color.z,textureStrength);
     constexpr int frontCollar=lastRing+Simulation::ringSize/4;
     glUniform1f(printTopLoc,product=="488247" ? sim.restPositions[frontCollar].y-.085f : 0.f);
@@ -413,7 +429,8 @@ void Renderer::drawGarment(const Simulation& sim) {
 }
 
 void Renderer::draw(Target& t,int width,int height,const Mesh& body,float heightCm,
-                    const Simulation* selected,const Simulation* other,Camera cam,bool heatmap) {
+                    const Simulation* selected,const Simulation* other,Camera cam,bool heatmap,
+                    const Hair* hair) {
     if(width<1 || height<1) return;
     GLState state;
     if(!t.framebuffer) {
@@ -462,6 +479,7 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
         glDrawElements(GL_TRIANGLES,static_cast<GLsizei>(3*mesh.triangles.size()),GL_UNSIGNED_INT,nullptr);
     };
     castShadow(body);
+    if(hair) castShadow(hair->mesh);
     if(other) castShadow(other->cloth);
     if(selected) castShadow(selected->cloth);
 
@@ -517,7 +535,13 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
     glBindVertexArray(vao); glBindBuffer(GL_ARRAY_BUFFER,vbo);
     glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL);
     glUniform1i(modeLoc,1);
+    // Wireframe applies to the body and cloth only; the backdrop and shadow map stay filled.
+    if(cam.wireframe) glPolygonMode(GL_FRONT_AND_BACK,GL_LINE);
     upload(body,nullptr,nullptr);
+    if(hair) {
+        glUniform1i(modeLoc,5);
+        upload(hair->mesh,nullptr,nullptr,&hair->strand);
+    }
 
     glUniform1i(modeLoc,heatmap ? 3 : 2);
     glActiveTexture(GL_TEXTURE1);
@@ -525,6 +549,7 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
     glActiveTexture(GL_TEXTURE0);
     if(other) drawGarment(*other);
     if(selected) drawGarment(*selected);
+    glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER,t.framebuffer);
     glBlitFramebuffer(0,0,width,height,0,0,width,height,GL_COLOR_BUFFER_BIT,GL_NEAREST);
 }

@@ -19,6 +19,7 @@ inline bool operator==(Body a,Body b) {
 Mesh bodyMesh(Body body, bool masculine=false);
 struct Spring { int a,b; float rest, stiffness; bool surface; float strainLimit=.015f; };
 struct Item;
+struct FabricPreset;
 struct Simulation {
 #ifndef MYCLOSET_MESH_DETAIL
 #define MYCLOSET_MESH_DETAIL 1
@@ -34,6 +35,7 @@ struct Simulation {
     void step(float dt, float wind=0, float direction=0);
     void updateBody(Body b);
     void updateBody(Body b, const BodyContact& contact);
+    const FabricPreset& material() const { return *fabric; }
     const std::vector<int>& supports() const { return anchorIndices; }
     struct LimbBand { int first,count,side; Vec3 center; };
     const std::vector<LimbBand>& limbs() const { return limbBands; }
@@ -42,6 +44,7 @@ struct Simulation {
 private:
     friend void layerOutfit(Simulation& top, Simulation& bottom);
     const Item* garment;
+    const FabricPreset* fabric;
     BodyContact contact;
     struct Tether { int particle,anchor; float length; };
     std::vector<Tether> tethers;
@@ -67,4 +70,7 @@ private:
     void updateStretch();
 };
 void layerOutfit(Simulation& top, Simulation& bottom);
+// Light random gusting around a base wind: smooth noise in t (seconds), the same on every run.
+struct Gust { float strength, direction; };
+Gust windGust(double t, float strength, float direction);
 }

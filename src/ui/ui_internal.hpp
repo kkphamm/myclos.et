@@ -34,4 +34,6 @@ void stripes(ImDrawList* dl,ImVec2 a,ImVec2 b);
 void inspector(Ui& ui,float x,float width,float height);
 void tryOn(Ui& ui,unsigned texture,float width,float height);
 void store(Ui& ui,const std::vector<unsigned>& thumbs,float width,float height);
+void home(Ui& ui,unsigned texture);
+std::array<int,2> heroSize(float width,float height);
 }

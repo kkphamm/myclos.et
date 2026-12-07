@@ -4,6 +4,7 @@
 #include <future>
 
 namespace closet {
+constexpr float scrollScale=.4f; // wheel/trackpad scroll speed relative to ImGui default
 struct Ui {
     Body body{};
     // Slot 0 holds a top, slot 1 a bottom. A negative item leaves the slot empty.
@@ -19,7 +20,7 @@ struct Ui {
         worn.at(which)=-1;
         slot=worn[1-which]>=0 ? 1-which : which;
     }
-    bool store=false, heatmap=false, wind=false;
+    bool store=false, heatmap=false, wind=false, wireframe=false, turntable=false, hair=true;
     bool mensCollection=false, masculine=false, inches=false;
     struct LinkImport {
         char url[1024]{}, name[128]{}, chart[1024]{};
@@ -43,8 +44,10 @@ struct Ui {
         masculine=male;
     }
     bool reset=false;
+    bool home=true; // the landing page shown at launch
 };
 void initStyle();
 std::array<int,2> sceneSize(float displayWidth, float displayHeight);
+std::array<int,2> homeSceneSize(float displayWidth, float displayHeight);
 void drawUi(Ui&, unsigned sceneTexture, const std::vector<unsigned>& thumbs);
 }

@@ -199,17 +199,27 @@ void drawUi(Ui& ui,unsigned sceneTexture,const std::vector<unsigned>& thumbs) {
     ImGui::Begin("myclos.et",nullptr,ImGuiWindowFlags_NoDecoration|ImGuiWindowFlags_NoMove|
                   ImGuiWindowFlags_NoScrollWithMouse|ImGuiWindowFlags_NoSavedSettings|
                   ImGuiWindowFlags_NoBringToFrontOnFocus);
+    if(ui.home) { home(ui,sceneTexture); ImGui::End(); return; }
     auto* dl=ImGui::GetWindowDrawList();
     dl->AddRectFilled({0,0},{display.x,header},shell);
     stripes(dl,{0,0},{display.x,header});
     dl->AddLine({0,header-1},{display.x,header-1},line);
     constexpr float titleSize=56;
+<<<<<<< HEAD
     constexpr float hangerScale=2;
     icon(dl,{inset+4,header*.5f-10*hangerScale},Icon::Hanger,wine,hangerScale);
     label(dl,{inset+16+20*hangerScale,header*.5f-titleSize*.58f},serif,titleSize,wine,"myclos.et");
+=======
+    const ImVec2 titlePos(inset+4,header*.5f-titleSize*.58f);
+    label(dl,titlePos,serif,titleSize,wine,"myclos.et");
+    // The masthead title leads back to the landing page.
+    ImGui::SetCursorScreenPos(titlePos);
+    if(ImGui::InvisibleButton("Home",{measure(serif,titleSize,"myclos.et"),titleSize})) ui.home=true;
+    if(ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+>>>>>>> 6551b9db27b9a74c8cb6eacdb135afd6339451bf
     const float navY=(header-pillHeight)*.5f;
     float x=display.x-18-pillWidth("RESET");
-    if(navPill("RESET",x,navY,false)) { ui=Ui{}; ui.reset=true; }
+    if(navPill("RESET",x,navY,false)) { ui=Ui{}; ui.home=false; ui.reset=true; }
     x-=8+pillWidth("CLOSET");
     if(navPill("CLOSET",x,navY,ui.store)) ui.store=true;
     x-=8+pillWidth("TRY ON");

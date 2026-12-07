@@ -2,6 +2,7 @@
 #include "cloth_math.hpp"
 #include "measurements.hpp"
 #include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <iterator>
 
@@ -171,6 +172,166 @@ Mesh displayBodyMesh(const Mesh& skin,bool masculine,float heightCm) {
                                      eyes[i].z*packedUnit});
     for(size_t i=0;i<faceCount;++i) display.triangles.push_back({faces[i][0]+offset,faces[i][1]+offset,faces[i][2]+offset});
     return display;
+}
+
+Hair displayHair(const Mesh& skin,bool masculine) {
+    using namespace cloth_math;
+    Hair hair;
+    if(skin.positions.empty()) return hair;
+    float top=skin.positions.front().y;
+    for(Vec3 p:skin.positions) top=std::max(top,p.y);
+    float front=-1.f,back=1.f;
+    for(Vec3 p:skin.positions) if(std::abs(p.y-(top-.08f))<.01f) {front=std::max(front,p.z); back=std::min(back,p.z);}
+    const Vec3 centre{0,top-.10f,.5f*(front+back)};
+
+    // A ray from the head's vertical axis stays in the half-plane of its azimuth, so the
+    // head triangles are binned by the azimuth range they cover.
+    constexpr int bins=48;
+    auto azimuth=[&](Vec3 p){ return std::atan2(p.x,p.z-centre.z); };
+    auto binOf=[&](float a){ return std::clamp(int((a+pi)/(2*pi)*bins),0,bins-1); };
+    std::vector<std::array<Vec3,3>> head;
+    std::array<std::vector<int>,bins> binned;
+    for(const auto& f:skin.triangles) {
+        const Vec3 a=skin.positions[f[0]],b=skin.positions[f[1]],c=skin.positions[f[2]];
+        if(std::min({a.y,b.y,c.y})<top-.27f || std::max({std::abs(a.x),std::abs(b.x),std::abs(c.x)})>.14f) continue;
+        std::array<float,3> angle{azimuth(a),azimuth(b),azimuth(c)};
+        std::sort(angle.begin(),angle.end());
+        const int index=int(head.size());
+        head.push_back({a,b,c});
+        // The covered arc is the circle minus its largest gap between vertex azimuths.
+        const float gaps[]={angle[1]-angle[0],angle[2]-angle[1],angle[0]+2*pi-angle[2]};
+        const int widest=int(std::max_element(std::begin(gaps),std::end(gaps))-std::begin(gaps));
+        if(gaps[widest]<pi) { for(auto& bin:binned) bin.push_back(index); continue; }
+        const float from=angle[(widest+1)%3];
+        const float span=2*pi-gaps[widest];
+        const int first=binOf(from)-1,count=int(span/(2*pi)*bins)+3;
+        for(int k=0;k<count;++k) binned[((first+k)%bins+bins)%bins].push_back(index);
+    }
+    // Farthest crossing, so the shell clears the outer surface even where the origin is outside.
+    auto reach=[&](Vec3 origin,Vec3 d,float a){
+        float best=-1.f;
+        for(int index:binned[binOf(a)]) {
+            const auto& t=head[index];
+            const Vec3 e1=t[1]-t[0],e2=t[2]-t[0],h=cross(d,e2);
+            const float det=dot(e1,h);
+            if(std::abs(det)<1e-12f) continue;
+            const Vec3 s=origin-t[0];
+            const float u=dot(s,h)/det;
+            if(u<0 || u>1) continue;
+            const Vec3 q=cross(s,e1);
+            const float v=dot(d,q)/det;
+            if(v<0 || u+v>1) continue;
+            best=std::max(best,dot(e2,q)/det);
+        }
+        return best;
+    };
+
+    // Each column runs from the crown down the head: s up to pi/2 sweeps the dome by elevation,
+    // and beyond that the strands drop vertically at `drop` metres per unit of s.
+    constexpr int columns=96,rows=44;
+    constexpr float drop=.09f,ear=pi*.5f;
+    auto endOf=[&](float a){
+        const float side=std::abs(a);
+        // A soft widow's peak: the hairline rises toward the temples before it sweeps down.
+        const float hairline=1.02f-.12f*smoothBetween(.15f,.65f,side);
+        if(!masculine) {
+            const float length=ear+(.105f+.018f*(1-smoothBetween(1.4f,2.6f,side)))/drop;
+            return blend(hairline,length,smoothBetween(.72f,1.28f,side));
+        }
+        const float temple=blend(hairline,ear-.12f,smoothBetween(.75f,1.30f,side));
+        return blend(temple,ear+.05f/drop,smoothBetween(1.85f,2.85f,side));
+    };
+    struct Sample { Vec3 origin,direction; float s,radius; };
+    std::vector<Sample> grid(columns*(rows+1));
+    for(int i=0;i<columns;++i) {
+        const float a=-pi+2*pi*i/columns,end=endOf(a);
+        const Vec3 level{std::sin(a),0,std::cos(a)};
+        for(int j=0;j<=rows;++j) {
+            const float s=end*std::min(j,rows-1)/(rows-1);
+            Sample& g=grid[i*(rows+1)+j];
+            g.s=s;
+            if(s<=ear) {
+                const float e=ear-s;
+                g.origin=centre;
+                g.direction=level*std::cos(e)+Vec3{0,std::sin(e),0};
+            } else {
+                g.origin={0,centre.y-(s-ear)*drop,centre.z};
+                g.direction=level;
+            }
+            g.radius=reach(g.origin,g.direction,a);
+        }
+    }
+    for(int i=0;i<columns;++i) for(int j=0;j<=rows;++j) {
+        float& r=grid[i*(rows+1)+j].radius;
+        if(r<0) r=j?grid[i*(rows+1)+j-1].radius:.10f;
+        if(r<0) r=.10f;
+    }
+    // Spread the shell over small bumps such as the ears, never pulling it inside the skin.
+    std::vector<float> outer(grid.size());
+    for(size_t k=0;k<grid.size();++k) outer[k]=grid[k].radius;
+    for(int pass=0;pass<3;++pass) {
+        std::vector<float> next=outer;
+        for(int i=0;i<columns;++i) for(int j=1;j<rows;++j) {
+            float sum=0;
+            for(int di=-1;di<=1;++di) for(int dj=-1;dj<=1;++dj)
+                sum+=outer[((i+di+columns)%columns)*(rows+1)+j+dj];
+            next[i*(rows+1)+j]=std::max(grid[i*(rows+1)+j].radius,sum/9);
+        }
+        outer=next;
+    }
+    // Hanging hair falls straight from the widest point of the head, ears included. Neighbouring
+    // columns share that width so the curtain has no vertical creases.
+    std::vector<float> widest(columns,0.f);
+    if(!masculine) {
+        for(int i=0;i<columns;++i) for(int j=0;j<rows;++j) {
+            const Sample& g=grid[i*(rows+1)+j];
+            if(g.s>ear-.6f) widest[i]=std::max(widest[i],outer[i*(rows+1)+j]*std::sqrt(1-g.direction.y*g.direction.y));
+        }
+        for(int pass=0;pass<6;++pass) {
+            std::vector<float> next(columns);
+            for(int i=0;i<columns;++i)
+                next[i]=std::max(widest[i],.25f*widest[(i+columns-1)%columns]+.5f*widest[i]+.25f*widest[(i+1)%columns]);
+            widest=next;
+        }
+    }
+    hair.mesh.positions.reserve(grid.size());
+    hair.strand.reserve(grid.size());
+    for(int i=0;i<columns;++i) {
+        const float a=-pi+2*pi*i/columns,end=endOf(a);
+        for(int j=0;j<=rows;++j) {
+            const Sample& g=grid[i*(rows+1)+j];
+            float r=outer[i*(rows+1)+j];
+            if(!masculine) {
+                const float flat=std::sqrt(1-g.direction.y*g.direction.y);
+                // An elliptical crown flares out to the hanging width instead of stepping at ear level.
+                const float rise=g.direction.y/.94f;
+                const float reach=widest[i]*std::sqrt(std::max(0.f,1-rise*rise));
+                if(flat>1e-3f) r=std::max(r,reach/flat);
+            }
+            float thickness;
+            if(masculine) thickness=blend(.013f,.003f,smoothBetween(.5f,end,g.s));
+            else {
+                const float face=1-smoothBetween(1.15f,1.9f,std::abs(a));
+                thickness=(.012f+.006f*smoothBetween(ear-.3f,ear+.4f,g.s))*
+                          blend(1.f,.25f,face*smoothBetween(end-.35f,end,g.s));
+            }
+            // The ends of a bob curl slightly under toward the neck.
+            if(!masculine && g.s>ear) r*=1-.06f*smoothBetween(end-.3f,end,g.s);
+            // The last ring closes the shell back onto the skin.
+            if(j==rows) { r=grid[i*(rows+1)+j].radius; thickness=.001f; }
+            hair.mesh.positions.push_back(g.origin+g.direction*(r+thickness));
+            hair.strand.push_back({a,g.s,0});
+        }
+    }
+    for(int i=0;i<columns;++i) {
+        const int n=(i+1)%columns;
+        for(int j=0;j<rows;++j) {
+            const int a=i*(rows+1)+j,b=n*(rows+1)+j;
+            if(j>0) hair.mesh.triangles.push_back({a,b,a+1});
+            hair.mesh.triangles.push_back({b,b+1,a+1});
+        }
+    }
+    return hair;
 }
 
 BodyContact fittingContact(const Mesh& skin,bool masculine) {
