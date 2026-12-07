@@ -90,7 +90,168 @@ struct Triangle {
         float h=dot(pa,normal);
         return h*h;
     }
+
+    Vec3 closestPoint(Vec3 p) const {
+        const Vec3 pa=sub(p,a),pb=sub(p,b),pc=sub(p,c);
+        if(dot(cross(ab,pa),normal)>=0 && dot(cross(bc,pb),normal)>=0 && dot(cross(ca,pc),normal)>=0)
+            return offset(p,normal,-dot(pa,normal));
+        const Vec3 edges[]={offset(a,ab,std::clamp(dot(pa,ab)*invAB,0.f,1.f)),
+                            offset(b,bc,std::clamp(dot(pb,bc)*invBC,0.f,1.f)),
+                            offset(c,ca,std::clamp(dot(pc,ca)*invCA,0.f,1.f))};
+        return *std::min_element(std::begin(edges),std::end(edges),[&](Vec3 u,Vec3 v) {
+            const Vec3 du=sub(p,u),dv=sub(p,v);
+            return dot(du,du)<dot(dv,dv);
+        });
+    }
 };
+
+class PosedSurface {
+    struct Face { Triangle triangle; Vec3 lo,hi; };
+    struct Bin { std::vector<int> nearby,rays; };
+    struct Ray { int hits=0; float front,back; };
+    static constexpr float cell=.020f,search=.026f,gap=.006f;
+    float x0,y0;
+    int nx,ny;
+    std::vector<Face> faces;
+    std::vector<Bin> bins;
+
+    int column(float x) const { return int(std::floor((x-x0)/cell)); }
+    int row(float y) const { return int(std::floor((y-y0)/cell)); }
+    const Bin* bin(Vec3 p) const {
+        const int x=column(p.x),y=row(p.y);
+        return x>=0 && x<nx && y>=0 && y<ny ? &bins[y*nx+x] : nullptr;
+    }
+
+    Ray ray(const Bin& bin,Vec3 p) const {
+        constexpr float infinity=std::numeric_limits<float>::infinity();
+        Ray result{0,infinity,-infinity};
+        // Consistent offsets avoid counting coincident triangle edges twice.
+        p.x+=.0000007f; p.y+=.0000003f;
+        for(int index:bin.rays) {
+            const Face& face=faces[index];
+            if(p.x<face.lo.x || p.x>face.hi.x || p.y<face.lo.y || p.y>face.hi.y) continue;
+            const auto& t=face.triangle;
+            const Vec3 corners[]={t.a,t.b,t.c};
+            bool covers=false;
+            for(int k=0;k<3;++k) {
+                Vec3 a=corners[k],b=corners[(k+1)%3];
+                if(a.y>b.y) std::swap(a,b);
+                if((a.y>p.y)!=(b.y>p.y) && p.x<a.x+(p.y-a.y)*(b.x-a.x)/(b.y-a.y)) covers=!covers;
+            }
+            if(!covers) continue;
+            const float z=p.z+dot(t.normal,sub(t.a,p))/t.normal.z;
+            if(z>p.z) { ++result.hits; result.front=std::min(z,result.front); }
+            else result.back=std::max(z,result.back);
+        }
+        return result;
+    }
+
+    static Vec3 exitAlongRay(Vec3 p,Ray r) {
+        if(r.front-p.z<p.z-r.back) p.z=r.front+gap;
+        else if(std::isfinite(r.back)) p.z=r.back-gap;
+        return p;
+    }
+
+public:
+    PosedSurface(const Mesh& body,float top) {
+        float highX;
+        x0=highX=body.positions.front().x;
+        y0=body.positions.front().y;
+        for(Vec3 p:body.positions) {
+            x0=std::min(x0,p.x); highX=std::max(highX,p.x);
+            y0=std::min(y0,p.y);
+        }
+        x0-=search; y0-=search;
+        nx=column(highX+search)+1;
+        ny=std::max(1,row(top+search)+1);
+        bins.resize(size_t(nx)*ny);
+        faces.reserve(body.triangles.size());
+        for(auto indices:body.triangles) {
+            const Vec3 a=body.positions[indices[0]],b=body.positions[indices[1]],c=body.positions[indices[2]];
+            const Vec3 lo{std::min({a.x,b.x,c.x}),std::min({a.y,b.y,c.y}),std::min({a.z,b.z,c.z})};
+            if(lo.y>top+search) continue;
+            const Vec3 hi{std::max({a.x,b.x,c.x}),std::max({a.y,b.y,c.y}),std::max({a.z,b.z,c.z})};
+            const Triangle triangle(a,b,c);
+            if(dot(triangle.normal,triangle.normal)<.5f) continue;
+            const int index=int(faces.size());
+            for(int y=std::max(0,row(lo.y-search));y<=std::min(ny-1,row(hi.y+search));++y)
+                for(int x=std::max(0,column(lo.x-search));x<=std::min(nx-1,column(hi.x+search));++x)
+                    bins[y*nx+x].nearby.push_back(index);
+            if(std::abs(triangle.normal.z)>=1e-8f)
+                for(int y=row(lo.y-.000001f);y<=std::min(ny-1,row(hi.y));++y)
+                    for(int x=column(lo.x-.000001f);x<=column(hi.x);++x)
+                        bins[y*nx+x].rays.push_back(index);
+            faces.push_back({triangle,lo,hi});
+        }
+    }
+
+    Vec3 project(Vec3 p,bool insideOnly=false) const {
+        const Bin* candidates=bin(p);
+        if(!candidates) return p;
+        const Ray crossings=ray(*candidates,p);
+        const bool inside=crossings.hits%2!=0;
+        if(insideOnly && !inside) return p;
+        const Triangle* nearest=nullptr;
+        Vec3 point{};
+        float best=inside ? search*search : gap*gap;
+        for(int index:candidates->nearby) {
+            const Face& f=faces[index];
+            const float dx=std::max({0.f,f.lo.x-p.x,p.x-f.hi.x});
+            const float dy=std::max({0.f,f.lo.y-p.y,p.y-f.hi.y});
+            const float dz=std::max({0.f,f.lo.z-p.z,p.z-f.hi.z});
+            if(dx*dx+dy*dy+dz*dz>=best) continue;
+            const Vec3 q=f.triangle.closestPoint(p),d=sub(p,q);
+            const float d2=dot(d,d);
+            if(d2<best) { best=d2; nearest=&f.triangle; point=q; }
+        }
+        if(!nearest) return inside ? exitAlongRay(p,crossings) : p;
+        const Vec3 result=best<1e-14f ? offset(point,nearest->normal,gap) :
+                          offset(point,sub(p,point),(inside ? -gap : gap)/std::sqrt(best));
+        const Bin* displaced=bin(result);
+        if(displaced) {
+            const Ray next=ray(*displaced,result);
+            if(next.hits%2!=0) return exitAlongRay(result,next);
+        }
+        return result;
+    }
+};
+}
+
+void separatePosedCloth(const Mesh& body,Mesh& cloth) {
+    if(body.positions.empty() || cloth.positions.empty()) return;
+    const float top=std::max_element(cloth.positions.begin(),cloth.positions.end(),
+                                    [](Vec3 a,Vec3 b) { return a.y<b.y; })->y;
+    const PosedSurface surface(body,top);
+    std::vector<bool> moved(cloth.positions.size());
+    for(size_t i=0;i<cloth.positions.size();++i) {
+        Vec3& p=cloth.positions[i];
+        const Vec3 corrected=surface.project(p),delta=sub(corrected,p);
+        moved[i]=dot(delta,delta)>1e-12f;
+        p=corrected;
+    }
+    // shortcut: sample hip faces between cleared vertices, use exact face contact if narrow folds still clip.
+    for(int pass=0;pass<2;++pass) {
+        bool repaired=false;
+        for(auto face:cloth.triangles) {
+            if(!moved[face[0]] && !moved[face[1]] && !moved[face[2]]) continue;
+            Vec3& a=cloth.positions[face[0]];
+            Vec3& b=cloth.positions[face[1]];
+            Vec3& c=cloth.positions[face[2]];
+            if(std::max({a.y,b.y,c.y})<top*.68f) continue;
+            auto sample=[&](Vec3 p) {
+                const Vec3 delta=sub(surface.project(p,true),p);
+                if(dot(delta,delta)<1e-12f) return;
+                a=offset(a,delta,1); b=offset(b,delta,1); c=offset(c,delta,1);
+                moved[face[0]]=moved[face[1]]=moved[face[2]]=true;
+                repaired=true;
+            };
+            sample({(a.x+b.x+c.x)/3,(a.y+b.y+c.y)/3,(a.z+b.z+c.z)/3});
+            sample({(a.x+b.x)*.5f,(a.y+b.y)*.5f,(a.z+b.z)*.5f});
+            sample({(b.x+c.x)*.5f,(b.y+c.y)*.5f,(b.z+c.z)*.5f});
+            sample({(c.x+a.x)*.5f,(c.y+a.y)*.5f,(c.z+a.z)*.5f});
+        }
+        if(!repaired) break;
+    }
 }
 
 struct BodyContact::Data {

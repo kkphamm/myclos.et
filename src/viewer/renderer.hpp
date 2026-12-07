@@ -6,7 +6,7 @@ namespace closet {
 struct Hair;
 struct Camera {
     float yaw=0.30f, pitch=0.025f, zoom=1.0f;
-    bool productView=false, wireframe=false;
+    bool productView=false, wireframe=false, walking=false;
 };
 struct Target {
     unsigned texture=0, framebuffer=0, depth=0;
@@ -35,7 +35,12 @@ private:
     int modeLoc, cameraLoc, basisLoc, scaleLoc, focusLoc, colorLoc, footLoc, tailoringLoc, textileLoc, printPlacementLoc;
     int grayBackdropLoc;
     std::vector<Vec3> smoothSum; std::vector<float> smoothCount; // scratch for cloth smoothing
-    void upload(const Mesh&, const Simulation*, const std::vector<float>*, const std::vector<Vec3>* grain=nullptr);
-    void drawGarment(const Simulation&);
+    std::vector<Vec3> smoothedPositions;
+    Mesh walkingCloth;
+    const std::vector<float>& trimFor(const Simulation&);
+    void smoothCloth(std::vector<Vec3>&, const std::vector<std::array<int,3>>&, const std::vector<float>&);
+    void upload(const Mesh&, const Simulation*, const std::vector<float>*, const std::vector<Vec3>* grain=nullptr,
+                bool smoothed=false);
+    void drawGarment(const Simulation&, const Mesh* corrected);
 };
 }

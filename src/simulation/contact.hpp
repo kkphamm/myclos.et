@@ -6,6 +6,7 @@
 namespace closet {
 struct Mesh;
 struct Vec3;
+void separatePosedCloth(const Mesh& body,Mesh& cloth);
 class BodyContact {
 public:
     explicit BodyContact(const Mesh& body,const std::vector<std::array<float,2>>* limbWeights=nullptr,

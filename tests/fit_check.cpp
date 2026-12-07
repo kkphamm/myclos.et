@@ -271,6 +271,18 @@ bool checkArmEdits() {
 }
 
 void checkWalk() {
+    const Mesh skinFixture{{{0,0,0},{.10f,0,0},{0,.10f,0},{0,0,.10f}},
+                           {{0,2,1},{0,1,3},{0,3,2},{1,2,3}}};
+    const Vec3 clearPoint{.30f,.03f,0};
+    Mesh cuffFixture{{{.02f,.02f,.004f},{.03f,.02f,.004f},{.02f,.03f,-.002f},clearPoint},{{0,1,2}}};
+    const BodyTriangles fixtureSurface(skinFixture);
+    separatePosedCloth(skinFixture,cuffFixture);
+    const auto contact=fixtureSurface.inspect(cuffFixture);
+    const Vec3 untouched=cuffFixture.positions.back();
+    if(contact.pairs || contact.inside || untouched.x!=clearPoint.x ||
+       untouched.y!=clearPoint.y || untouched.z!=clearPoint.z)
+        throw std::runtime_error("posed cloth contact did not separate the cuff from the skin");
+
     constexpr float swing=23.f, roundTripTolerance=.00001f;
     auto distance=[](Vec3 a,Vec3 b) {
         const Vec3 d=subtract(a,b);

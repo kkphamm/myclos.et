@@ -1,5 +1,6 @@
 #include "renderer.hpp"
 #include "simulation/avatar.hpp"
+#include "simulation/cloth_math.hpp"
 #ifndef GL_SILENCE_DEPRECATION
 #define GL_SILENCE_DEPRECATION
 #endif
@@ -427,33 +428,39 @@ void Renderer::release(Target& t) {
     t={};
 }
 
-void Renderer::upload(const Mesh& mesh,const Simulation* sim,const std::vector<float>* trim,const std::vector<Vec3>* grain) {
+void Renderer::smoothCloth(std::vector<Vec3>& positions,const std::vector<std::array<int,3>>& triangles,
+                           const std::vector<float>& trim) {
+    // Two passes at lambda 1/2 remove the seam zigzag. Boundary vertices average along the edge.
+    for(int pass=0;pass<2;++pass) {
+        smoothSum.assign(positions.size(),{});
+        smoothCount.assign(positions.size(),0.f);
+        for(const auto& f:triangles) for(int k=0;k<3;++k) {
+            const int u=f[k],v=f[(k+1)%3];
+            const bool edgeU=trim[u]==0,edgeV=trim[v]==0;
+            if(!edgeU || edgeV) { add(smoothSum[u],positions[v]); smoothCount[u]+=1; }
+            if(!edgeV || edgeU) { add(smoothSum[v],positions[u]); smoothCount[v]+=1; }
+        }
+        for(size_t i=0;i<positions.size();++i) if(smoothCount[i]>0) {
+            const Vec3 mean{smoothSum[i].x/smoothCount[i],smoothSum[i].y/smoothCount[i],smoothSum[i].z/smoothCount[i]};
+            const Vec3 p=positions[i];
+            positions[i]={.5f*(p.x+mean.x),.5f*(p.y+mean.y),.5f*(p.z+mean.z)};
+        }
+    }
+}
+
+void Renderer::upload(const Mesh& mesh,const Simulation* sim,const std::vector<float>* trim,
+                      const std::vector<Vec3>* grain,bool smoothed) {
     if(mesh.positions.empty() || mesh.triangles.empty()) return;
+    const bool smooth=sim && trim && !smoothed;
+    if(smooth) {
+        smoothedPositions=mesh.positions;
+        smoothCloth(smoothedPositions,mesh.triangles,*trim);
+    }
+    const auto& positions=smooth ? smoothedPositions : mesh.positions;
     vertices.resize(mesh.positions.size());
     for(size_t i=0;i<vertices.size();++i) {
-        vertices[i]={mesh.positions[i],{},sim ? sim->stretch[i] : 0.f,
+        vertices[i]={positions[i],{},sim ? sim->stretch[i] : 0.f,
                      trim ? (*trim)[i] : 0.f,grain ? (*grain)[i] : sim ? sim->restPositions[i] : Vec3{}};
-    }
-    if(sim && trim) {
-        // Two-apart bending springs cannot resist a zigzag between neighbouring rows, which shows
-        // as a saw-tooth silhouette on side seams and hems. Draw the cloth after two Laplacian passes
-        // at lambda 1/2, which removes exactly that mode and barely moves smooth shapes. Hem and
-        // edge points (trim 0) average only with other edge points, so the hem line stays put.
-        for(int pass=0;pass<2;++pass) {
-            smoothSum.assign(vertices.size(),{});
-            smoothCount.assign(vertices.size(),0.f);
-            for(const auto& f:mesh.triangles) for(int k=0;k<3;++k) {
-                const int u=f[k],v=f[(k+1)%3];
-                const bool edgeU=(*trim)[u]==0,edgeV=(*trim)[v]==0;
-                if(!edgeU || edgeV) { add(smoothSum[u],vertices[v].p); smoothCount[u]+=1; }
-                if(!edgeV || edgeU) { add(smoothSum[v],vertices[u].p); smoothCount[v]+=1; }
-            }
-            for(size_t i=0;i<vertices.size();++i) if(smoothCount[i]>0) {
-                const Vec3 mean{smoothSum[i].x/smoothCount[i],smoothSum[i].y/smoothCount[i],smoothSum[i].z/smoothCount[i]};
-                const Vec3 p=vertices[i].p;
-                vertices[i].p={.5f*(p.x+mean.x),.5f*(p.y+mean.y),.5f*(p.z+mean.z)};
-            }
-        }
     }
     for(const auto& f:mesh.triangles) {
         auto& a=vertices[f[0]]; auto& b=vertices[f[1]]; auto& c=vertices[f[2]];
@@ -488,7 +495,7 @@ void Renderer::upload(const Mesh& mesh,const Simulation* sim,const std::vector<f
     glDrawElements(GL_TRIANGLES,static_cast<GLsizei>(mesh.triangles.size()*3),GL_UNSIGNED_INT,nullptr);
 }
 
-void Renderer::drawGarment(const Simulation& sim) {
+const std::vector<float>& Renderer::trimFor(const Simulation& sim) {
     const std::size_t trimIndex=sim.item*3+sim.size;
     if(trimIndex>=boundaries.size()) boundaries.resize(trimIndex+1);
     auto& trim=boundaries[trimIndex];
@@ -513,6 +520,11 @@ void Renderer::drawGarment(const Simulation& sim) {
             }
         }
     }
+    return trim;
+}
+
+void Renderer::drawGarment(const Simulation& sim,const Mesh* corrected) {
+    const auto& trim=trimFor(sim);
     const auto& item=items.at(sim.item);
     const std::string_view product=item.productId;
     const auto& material=sim.material();
@@ -544,13 +556,35 @@ void Renderer::drawGarment(const Simulation& sim) {
         if(berkeley) glUniform4f(printPlacementLoc,collarY-.105f,.33f,.22f,1.f);
         else glUniform4f(printPlacementLoc,collarY-.085f,.27f,.21f,0.f);
     } else glUniform4f(printPlacementLoc,0.f,0.f,0.f,0.f);
-    upload(sim.cloth,&sim,&trim);
+    upload(corrected ? *corrected : sim.cloth,&sim,&trim,nullptr,corrected!=nullptr);
 }
 
 void Renderer::draw(Target& t,int width,int height,const Mesh& body,float heightCm,
                     const Simulation* selected,const Simulation* other,Camera cam,bool heatmap,
                     const Hair* hair,bool grayBackdrop,float bob) {
     if(width<1 || height<1) return;
+    const Simulation* pants=nullptr;
+    if(cam.walking) {
+        for(const Simulation* sim:{selected,other})
+            if(sim && items[sim->item].pants()) pants=sim;
+        if(pants) {
+            walkingCloth=pants->cloth;
+            smoothCloth(walkingCloth.positions,walkingCloth.triangles,trimFor(*pants));
+            const float hem=pants->limbs().back().center.y;
+            if(hem<.20f) {
+                // Retain the simulated cuff shape where it can rest on the instep.
+                for(size_t i=0;i<walkingCloth.positions.size();++i) {
+                    const float weight=cloth_math::smoothBetween(hem+.12f,hem+.18f,pants->restPositions[i].y);
+                    if(weight==1.f) continue;
+                    const Vec3 p=pants->cloth.positions[i];
+                    Vec3& shown=walkingCloth.positions[i];
+                    shown={cloth_math::blend(p.x,shown.x,weight),cloth_math::blend(p.y,shown.y,weight),
+                           cloth_math::blend(p.z,shown.z,weight)};
+                }
+            }
+            separatePosedCloth(body,walkingCloth);
+        }
+    }
     GLState state;
     if(!t.framebuffer) {
         glGenFramebuffers(1,&t.framebuffer);
@@ -602,8 +636,8 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
     // Keep neighboring shadow samples from shadowing the same sloped cloth surface.
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(2.5f,0.f);
-    if(other) castShadow(other->cloth);
-    if(selected) castShadow(selected->cloth);
+    if(other) castShadow(other==pants ? walkingCloth : other->cloth);
+    if(selected) castShadow(selected==pants ? walkingCloth : selected->cloth);
     glDisable(GL_POLYGON_OFFSET_FILL);
 
     glBindFramebuffer(GL_FRAMEBUFFER,studio); glBindTexture(GL_TEXTURE_2D,lightDepth);
@@ -677,8 +711,8 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
     }
 
     glUniform1i(modeLoc,heatmap ? 3 : 2);
-    if(other) drawGarment(*other);
-    if(selected) drawGarment(*selected);
+    if(other) drawGarment(*other,other==pants ? &walkingCloth : nullptr);
+    if(selected) drawGarment(*selected,selected==pants ? &walkingCloth : nullptr);
     glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER,t.framebuffer);
     glBlitFramebuffer(0,0,width,height,0,0,width,height,GL_COLOR_BUFFER_BIT,GL_NEAREST);

@@ -226,6 +226,7 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
                 walker.update(glfwGetTime(),form.display,masculine,outfit);
                 Camera view{};
                 view.yaw=.95f; view.pitch=.03f;
+                view.walking=true;
                 renderer.draw(scene,std::max(1,int(size[0]*io.DisplayFramebufferScale.x)),
                               std::max(1,int(size[1]*io.DisplayFramebufferScale.y)),
                               walker.body(),body.height,walker.layer(ui.slot),walker.layer(1-ui.slot),view,false,
@@ -251,7 +252,8 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
                 renderer.draw(scene,std::max(1,int(size[0]*io.DisplayFramebufferScale.x)),
                               std::max(1,int(size[1]*io.DisplayFramebufferScale.y)),
                               figure,body.height,layer(ui.slot),layer(1-ui.slot),
-                              {ui.yaw,ui.pitch,ui.zoom,false,ui.wireframe},ui.heatmap,ui.hair ? &form.hair : nullptr,ui.demo,bob);
+                              {ui.yaw,ui.pitch,ui.zoom,false,ui.wireframe,shown.active()},ui.heatmap,
+                              ui.hair ? &form.hair : nullptr,ui.demo,bob);
             }
         }
         drawUi(ui,scene.texture,thumbs);
