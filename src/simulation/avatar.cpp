@@ -432,10 +432,12 @@ Walk Walk::at(std::shared_ptr<const WalkRig> rig,float phase,float amount) {
     walk.amount=cloth_math::smoothBetween(0,1,amount);
     for(int s=0;s<2;++s) {
         const float a=phase+s*cloth_math::pi;
-        walk.leg[s]=walk.amount*(.08f+.24f*std::sin(a));
-        // The knee folds while its leg swings forward and stays nearly straight under load.
-        walk.knee[s]=walk.amount*(.08f+.85f*std::pow(std::max(0.f,std::cos(a)),2.f));
-        walk.arm[s]=-walk.amount*.22f*std::sin(a);
+        walk.leg[s]=walk.amount*(.06f+.26f*std::sin(a));
+        // The knee folds while its leg swings forward and gives a little under load after heel strike.
+        walk.knee[s]=walk.amount*(.06f+.80f*std::pow(std::max(0.f,std::cos(a)),2.f)
+                                  +.14f*std::pow(std::max(0.f,-std::cos(a)),3.f));
+        // Arms swing opposite the same-side leg, a little further forward than back, as people's do.
+        walk.arm[s]=walk.amount*(.04f-.30f*std::sin(a));
     }
     return walk;
 }

@@ -7,6 +7,7 @@
 #include "simulation/run.hpp"
 #include "ui/ui.hpp"
 #include <GLFW/glfw3.h>
+#include <cstdlib>
 #include "opengl.hpp"
 #include <imgui.h>
 #include <imgui_impl_glfw.h>
@@ -68,6 +69,7 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
     std::array<std::optional<Simulation>,2> outfit;
     ui.reset=true;
     if(!captures.empty()) ui.home=false; // captures and reports skip the landing page
+    if(captures.empty() && std::getenv("MYCLOSET_DEMO")) { ui.home=false; ui.demo=true; } // open straight into the demo
     Target scene;
     Walker walker; // the landing page's walk cycle
     std::vector<Entry> cards(items.size());
@@ -225,10 +227,20 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
                     for(auto& q:posed.positions) q=shown.pose(q,shown.weight(q));
                 }
                 const Mesh& figure=shown.active()?posed:form.display;
+                // Keep the planted foot on the floor: a straight swinging leg lifts the figure otherwise.
+                float bob=0;
+                if(shown.active()) {
+                    float rest=form.display.positions.front().y,now=posed.positions.front().y;
+                    for(size_t i=0;i<form.display.positions.size();++i) {
+                        rest=std::min(rest,form.display.positions[i].y);
+                        now=std::min(now,posed.positions[i].y);
+                    }
+                    bob=rest-now;
+                }
                 renderer.draw(scene,std::max(1,int(size[0]*io.DisplayFramebufferScale.x)),
                               std::max(1,int(size[1]*io.DisplayFramebufferScale.y)),
                               figure,body.height,layer(ui.slot),layer(1-ui.slot),
-                              {ui.yaw,ui.pitch,ui.zoom,false,ui.wireframe},ui.heatmap,ui.hair ? &form.hair : nullptr,ui.demo);
+                              {ui.yaw,ui.pitch,ui.zoom,false,ui.wireframe},ui.heatmap,ui.hair ? &form.hair : nullptr,ui.demo,bob);
             }
         }
         drawUi(ui,scene.texture,thumbs);
