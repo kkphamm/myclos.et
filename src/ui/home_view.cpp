@@ -60,7 +60,6 @@ void home(Ui& ui,unsigned texture) {
     dl->AddRectFilled(hero.top,hero.end,paper,16);
     if(texture) dl->AddImageRounded(texture,hero.top,hero.end,{0,1},{1,0},white,16);
     dl->AddRect(hero.top,hero.end,tint,16);
-    ui.yaw=std::remainder(ui.yaw+io.DeltaTime*.35f,6.2831853f);
     {
         const char* tag="LIVE CLOTH SIMULATION";
         const float tw=tracked(nullptr,{},mono,10,0,tag,1.4f);
@@ -94,7 +93,6 @@ void home(Ui& ui,unsigned texture) {
     if(enterButton(x+3,y,std::min(colW,320.f),50) || ImGui::IsKeyPressed(ImGuiKey_Enter,false) ||
        ImGui::IsKeyPressed(ImGuiKey_KeypadEnter,false)) {
         ui.home=false;
-        ui.yaw=Ui{}.yaw;
     }
     y+=64;
     tracked(dl,{x+5,y},mono,10,muted,"OR PRESS RETURN",1.4f);

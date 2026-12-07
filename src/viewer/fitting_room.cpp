@@ -1,6 +1,7 @@
 #include "fitting_room.hpp"
 #include "capture.hpp"
 #include "renderer.hpp"
+#include "walk.hpp"
 #include "simulation/avatar.hpp"
 #include "simulation/cloth_math.hpp"
 #include "simulation/run.hpp"
@@ -65,6 +66,7 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
     if(!captures.empty()) ui.home=false; // captures and reports skip the landing page
     Target scene;
     Mesh walkingDisplay;
+    Walker walker; // the landing page's walk cycle
     std::vector<Entry> cards(items.size());
     auto previewKey=[&](int item){
         return DrapeKey{form.key.body,ui.garmentSizes[items[item].bottom()],form.key.masculine};
@@ -188,10 +190,11 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
         wasDemo=ui.demo;
         while(accumulator>=stepDt){
             // One gust clock drives both layers so the top and bottom move together.
-            const float strength=ui.demo ? 1.3f*ui.strength : ui.strength;
-            const float direction=ui.demo ? ui.direction+float(.5*windClock) : ui.direction;
+            // The landing page walks into a steady headwind; demo mode sweeps the wind around the body.
+            const float strength=ui.home ? .6f : ui.demo ? 1.3f*ui.strength : ui.strength;
+            const float direction=ui.home ? -1.5708f : ui.demo ? ui.direction+float(.5*windClock) : ui.direction;
             const Gust gust=windGust(windClock,strength,direction);
-            const float wind=(ui.demo || ui.wind)?gust.strength:0;
+            const float wind=(ui.home || ui.demo || ui.wind)?gust.strength:0;
             if(ui.demo && outfit[0] && outfit[1]) {
                 // The garment solvers only share the immutable fitted field. Join before layering.
                 auto topStep=std::async(std::launch::async,[&]{outfit[0]->step(stepDt,wind,gust.direction);});
@@ -211,7 +214,15 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
             auto size=ui.home ? homeSceneSize(io.DisplaySize.x,io.DisplaySize.y)
                               : sceneSize(io.DisplaySize.x,io.DisplaySize.y,ui.demo);
             auto layer=[&](int slot) -> const Simulation* { return outfit[slot] ? &*outfit[slot] : nullptr; };
-            renderer.draw(scene,std::max(1,int(size[0]*io.DisplayFramebufferScale.x)),
+            if(ui.home) {
+                walker.update(glfwGetTime(),form.display,masculine,outfit);
+                Camera view{};
+                view.yaw=.95f; view.pitch=.03f;
+                renderer.draw(scene,std::max(1,int(size[0]*io.DisplayFramebufferScale.x)),
+                              std::max(1,int(size[1]*io.DisplayFramebufferScale.y)),
+                              walker.body(),body.height,walker.layer(ui.slot),walker.layer(1-ui.slot),view,false,
+                              ui.hair ? walker.hair(form.hair) : nullptr);
+            } else renderer.draw(scene,std::max(1,int(size[0]*io.DisplayFramebufferScale.x)),
                            std::max(1,int(size[1]*io.DisplayFramebufferScale.y)),
                            ui.demo ? walkingDisplay : form.display,body.height,layer(ui.slot),layer(1-ui.slot),
                            {ui.yaw,ui.pitch,ui.zoom,false,ui.wireframe},ui.heatmap,ui.hair ? &form.hair : nullptr,ui.demo,bob);

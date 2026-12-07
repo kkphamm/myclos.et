@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Final report for myclos.et, an interactive virtual fitting room for UC Berkeley CS184 Fall 2026.">
+  <title>myclos.et — CS184 Final Report</title>
+  <link rel="stylesheet" href="styles.css">
+  <style>
+    .final p, .final li { max-width: 46rem; }
+    .final a { color: var(--accent); text-underline-offset: .17em; }
+    .final .page-header p:last-child { margin-bottom: 0; }
+    .final-hero { margin: 0 0 1rem; }
+    .final-hero img { display: block; width: 100%; height: auto; border: 1px solid var(--line); }
+    .final-hero figcaption, .final-figures figcaption { padding-top: .3rem; font-size: .88em; color: #4a5860; }
+    .final-figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; margin: 0 0 1rem; }
+    .final-figures.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .final-figures figure { margin: 0; }
+    .final-figures img { display: block; width: 100%; height: auto; border: 1px solid var(--line); }
+    .final .todo { background: #fff4d6; padding: 0 .2em; }
+    @media screen and (max-width: 560px) { .final-figures, .final-figures.two { grid-template-columns: 1fr; } }
+    @page { margin: .55in; }
+    @media print {
+      .final { font-size: 9.5pt; line-height: 1.38; }
+      .final-abstract-fig { float: right; width: 2.7in; margin: 0 0 .3rem .8rem; }
+      .final-abstract-fig img { max-height: none; width: 100%; }
+      .final section { padding: .5rem 0 0; }
+      .final h2 { margin: 0 0 .3rem; }
+      .final h3 { margin: .6rem 0 .2rem; }
+      .final p, .final li { max-width: none; margin-bottom: .3rem; }
+      .final-figures, .final-hero { break-inside: avoid; }
+      .final-hero img { max-height: 2.3in; width: auto; margin: 0 auto; }
+      .final-figures { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .3rem; margin-bottom: .4rem; }
+      .final-figures figcaption, .final-hero figcaption { font-size: 7.5pt; padding-top: .1rem; }
+      .final ul, .final ol { margin: .2rem 0 .4rem; }
+      .final li { margin: .1rem 0; }
+    }
+  </style>
+</head>
+<body>
+  <main class="final">
+    <header class="page-header">
+      <h1>myclos.et</h1>
+      <p class="milestone-course">CS184 · Fall 2026 Final Report</p>
+      <p class="summary">A playable virtual closet: shape a body, pick real garments in S, M, or L, and watch them drape, collide, and blow in the wind in real time.</p>
+      <p>Kenny Pham, Aiden Solomon, Jeslyn Nguyen, and Junehee Lee</p>
+      <p><a href="index.html">Proposal</a> · <a href="milestone.html">Milestone</a> · Video: <span class="todo">add link</span> · Slides: <span class="todo">add link</span></p>
+    </header>
+
+    <section aria-labelledby="abstract-heading">
+      <h2 id="abstract-heading">Abstract</h2>
+      <figure class="final-hero final-abstract-fig">
+        <img src="evidence/final/showcase.gif" alt="Animated tour of myclos.et: a body measurement change, a size switch, the stretch heatmap, wind, and the closet.">
+        <figcaption>Showcase clip: body edit, size switch, stretch heatmap, wind, and the closet, captured from the running app.</figcaption>
+      </figure>
+      <p>myclos.et is a native C++/OpenGL fitting room that shows how the same garment hangs on different bodies. Users pick a feminine or masculine mannequin, change its height, chest, waist, hips, shoulder width, and arm lift with live sliders, and dress it in any of 24 garments (13 tops and 11 bottoms) whose S/M/L patterns are drafted from UNIQLO's published finished-garment size charts. Each garment is a mass–spring cloth simulated on the CPU at 120 Hz with Verlet integration, strain limiting, collision against a signed distance field of the body, and spatial-hash self-contact. The cloth keeps simulating while the body changes, so it re-drapes instead of resetting. A relative-stretch heatmap shows where clothes pull, wind with random gusts moves the fabric, and a closet view drapes a whole collection in the background and shows cached previews on the current body. Compared to our proposal, we traded parametric templates (tank, skirt, dress) for real size-chart garments including sleeves and trousers, and we spent our remaining time on fit quality and interaction rather than on the planned quantitative experiments.</p>
+    </section>
+
+    <section aria-labelledby="approach-heading">
+      <h2 id="approach-heading">Technical approach</h2>
+
+      <h3>Adjustable body</h3>
+      <p>The mannequins are the CC0 realistic female and male base meshes from Blender Studio's Human Base Meshes bundle, re-exported in an A-pose. We switched to them from the MakeHuman models used at the milestone. Height scales vertical proportions while keeping width and depth. Chest, waist, and hip edits move horizontal cross-sections toward the requested circumference and blend between neighbouring sections with a smooth curve, so a waist change does not produce a ridge. Shoulder width moves the arms as a unit, and arm lift rotates both arms at the shoulder. An independent "tape measure" test slices the visible mesh and measures the convex circumference of each section, excluding the arms, to check that the sliders do what they say.</p>
+
+      <h3>Garments from size charts</h3>
+      <p>HW4 simulated a single rectangular sheet. We build closed garments from front and back panels that share seam particles, so a seam is just a shared vertex, not an extra constraint. Pattern dimensions come from the published chart: twice the flat chest width gives the chest circumference, skirts use the waist, hip, and length columns, T-shirts get sleeves sewn into both armholes, and trousers and shorts split at a shared crotch and use the published inseam. Garment dimensions are independent of the body, so making the body bigger makes a size M tighter instead of resizing the shirt. All 72 style-and-size patterns are generated in code (<code>pattern.cpp</code>, <code>limb_patterns.cpp</code>), and an importer can fetch a new UNIQLO tee from a product link and draft it from that listing's chart.</p>
+
+      <h3>Cloth solver</h3>
+      <p>Following HW4 and Provot [1], each garment is a grid of equal-mass particles connected by structural, shear, and bending springs. Gravity, Hooke spring forces (stiffness 2100&nbsp;s<sup>−2</sup> scaled per spring), and wind are integrated with damped position Verlet at a fixed 1/120 s step; larger frame times are split into substeps. Wind pressure on each triangle is proportional to how directly it faces the flow, and the wind strength and heading are modulated by smooth value noise, so gusts are random-looking but repeatable.</p>
+      <p>Pure springs either stretch like rubber or need a stiffness that blows up an explicit integrator. We therefore follow Provot's deformation constraints, in the projection style of Position Based Dynamics [5]: after each integration step we run five passes that pull over-stretched springs back inside a small strain band, enforce tension-only "tape" links that carry a garment's weight to its supports (shoulders or waistband), and push cloth out of the body. Tank tops use weaker bending resistance in compression so the jersey can buckle into folds.</p>
+
+      <h3>Collision with a changing body</h3>
+      <p>HW4 collided cloth with analytic spheres and planes. A body is neither, and ours changes shape. We voxelize the body into a signed distance field with about 192 cells across its longest side: exact point-to-triangle distances near the skin, two chamfer sweeps to extend them, and ray-crossing parity for the sign. Each cloth point that ends up within a small clearance of the skin is projected out along the field gradient. Testing only vertices let thin body parts poke through between them, so we also sample along every cloth edge and at triangle centers, and we add friction that slows sliding along the skin. When a slider changes, the field is rebuilt in the background and swapped in, and the cloth keeps its positions and velocities, so it re-settles onto the new body. Jeslyn parallelized the field build, which cut a waist edit from 53 to 34 ms at the milestone.</p>
+      <p>Self-contact uses the spatial hashing of Teschner et al. [4]: particles are bucketed into 6 mm cells and any two that are closer than that, but were not neighbours in the rest pattern, are pushed apart. When a top and a bottom are worn together, the top collides against the current draped bottom near the waist and hips, so it hangs over the waistband.</p>
+
+      <h3>Rendering and interface</h3>
+      <p>Body and cloth are lit by a key light with a shadow map, so cloth and body shadow each other as the figure turns. The stretch heatmap colours each vertex by the average positive relative elongation of its edges, max(0, ℓ/ℓ<sub>0</sub> − 1), from teal at 0% to red at 30%. A wireframe toggle shows the cloth and body meshes, and a turntable toggle spins the camera. The closet drapes every garment in a collection on a background worker, renders thumbnails on the main thread, and caches each result per body, arm lift, and size, so reopening a collection is instant. Both mannequins get a simple procedural hair mesh, and a home page introduces the app.</p>
+
+      <h3>How we differed from the references</h3>
+      <ul>
+        <li>We kept HW4's explicit mass–spring model rather than the implicit integrator of Baraff and Witkin [2]: a fixed small step plus strain limiting was simpler and was stable at interactive rates for our cloth sizes.</li>
+        <li>We used a subset of Bridson et al. [3]: proximity-based repulsion and friction against the body, but no continuous collision detection, which is why fast motion can still tunnel.</li>
+        <li>We added things none of the references cover: garments drafted from retail size charts, collision against a body that is reshaped live, layered outfits, and a cached closet.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="problems-heading">
+      <h2 id="problems-heading">Problems and how we tackled them</h2>
+      <ul>
+        <li><strong>Cloth crossing the body at shoulders and hips.</strong> At the milestone, cloth still poked into the body in 72 of 198 test fits. Vertex-only projection missed thin features like the shoulder cap and armpit, so we added edge and triangle-center sampling, a separate shoulder contact surface for straps, and a guide that seats tank-top panels through the arm gap. Crossings are much rarer but still happen with very tight fits and large edits.</li>
+        <li><strong>Jitter from constraints fighting each other.</strong> Projecting only one end of a long chain of weight-carrying links made it fight the strain limits. Splitting each correction between both particles removed the jitter.</li>
+        <li><strong>Slow body edits.</strong> Rebuilding the distance field on every slider tick froze the app. We moved the rebuild to a background thread, parallelized it, and binned the tape measures.</li>
+        <li><strong>Scope change.</strong> Parametric templates looked fake next to real clothes, so we drafted garments from UNIQLO charts instead. That added sleeves and trousers, which we had ruled out in the proposal, and it took time away from texture mapping and from the experiments.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="lessons-heading">
+      <h2 id="lessons-heading">Lessons learned</h2>
+      <ul>
+        <li>Collision, not the spring model, is the hard part of garment simulation. Most of our time went into contact details at shoulders, armpits, and waistbands.</li>
+        <li>Strain limiting is what makes a cheap explicit solver usable: it lets springs stay soft enough to be stable while keeping fabric from stretching like rubber.</li>
+        <li>Automated captures and geometry checks (fit check, tape measures, screenshot replay) caught regressions that were invisible from a single camera angle.</li>
+        <li>We should have frozen features and run the planned experiments earlier. Evaluation was the item we kept pushing back, and it is the main thing missing.</li>
+      </ul>
+    </section>
+
+    <section aria-labelledby="results-heading">
+      <h2 id="results-heading">Results</h2>
+      <div class="final-figures">
+        <figure><img src="evidence/final/try-on.png" alt="The try-on view with the Random Ribbed Tank Top and Ultra Stretch Narrow Skirt on the feminine mannequin."><figcaption>Try-on view, size M</figcaption></figure>
+        <figure><img src="evidence/final/waist-edit.png" alt="The same outfit after raising the waist; the cloth re-drapes."><figcaption>Waist raised live; cloth re-drapes</figcaption></figure>
+        <figure><img src="evidence/final/stretch.png" alt="The stretch heatmap with wind on."><figcaption>Stretch heatmap, size L</figcaption></figure>
+        <figure><img src="evidence/final/store.png" alt="The closet grid with cached previews of each garment on the current body."><figcaption>Closet with cached previews</figcaption></figure>
+        <figure><img src="evidence/final/mens-try-on.png" alt="The masculine mannequin in a tee and trousers."><figcaption>Masculine model, tee and trousers</figcaption></figure>
+        <figure><img src="evidence/final/arm-lift.png" alt="Arms lifted with the cloth following."><figcaption>Arm lift</figcaption></figure>
+      </div>
+      <figure class="final-hero">
+        <img src="evidence/fit-and-sizing.jpg" alt="Four outfits in size M on the same body, then one oversized tee in S, M, and L.">
+        <figcaption>Top: four cuts in size M on one body. Bottom: the oversized tee in S, M, and L with body, trousers, and camera fixed.</figcaption>
+      </figure>
+      <p>Everything runs interactively on a laptop CPU. We did not complete the controlled experiments from our proposal and milestone (timestep and stiffness sweeps, two cloth resolutions, distance-field resolution versus an exact mesh query), so we do not report performance or accuracy numbers beyond the milestone measurements above. The test and benchmark tools for those experiments are in the repository (<code>tools/bench.cpp</code>, <code>tests/fit_check.cpp</code>). Texture mapping and the stretch goals (pose, lighting, and fabric presets) were not implemented.</p>
+    </section>
+
+    <section aria-labelledby="refs-heading">
+      <h2 id="refs-heading">References</h2>
+      <ol>
+        <li>X. Provot. "Deformation Constraints in a Mass-Spring Model to Describe Rigid Cloth Behavior." Graphics Interface, 1995.</li>
+        <li>D. Baraff and A. Witkin. "Large Steps in Cloth Simulation." SIGGRAPH, 1998.</li>
+        <li>R. Bridson, R. Fedkiw, and J. Anderson. "Robust Treatment of Collisions, Contact and Friction for Cloth Animation." SIGGRAPH, 2002.</li>
+        <li>M. Teschner et al. "Optimized Spatial Hashing for Collision Detection of Deformable Objects." VMV, 2003.</li>
+        <li>M. Müller et al. "Position Based Dynamics." VRIPHYS, 2006.</li>
+        <li>CS184 HW4 (ClothSim) course materials.</li>
+        <li>Blender Studio, Human Base Meshes v1.4.1 (CC0). <a href="https://download.blender.org/demo/asset-bundles/human-base-meshes/">download.blender.org</a></li>
+        <li>UNIQLO US finished-garment size charts; sources per garment in <a href="CATALOG.md">CATALOG.md</a>.</li>
+        <li>Dear ImGui, GLFW, and stb_image_write.</li>
+      </ol>
+    </section>
+
+    <section aria-labelledby="contrib-heading">
+      <h2 id="contrib-heading">Contributions</h2>
+      <ul>
+        <li><strong>Kenny Pham:</strong> built the base app (OpenGL viewer, cloth solver, Dear ImGui interface, capture replay, benchmark and fit checks), refined mannequin proportions and garment fit, added arm lift and the expanded garment set, and started the proposal and milestone pages.</li>
+        <li><strong>Aiden Solomon:</strong> worked out the cloth and collision theory with Junehee, switched to the Blender Studio mannequins and improved the body controls, and built the UNIQLO product-link importer.</li>
+        <li><strong>Jeslyn Nguyen:</strong> sped up body edits (parallel collision field, binned tape measures, background rebuild), restored real hands and relaxed the arm pose, added the cm/in toggle, extended the proposal, wrote the milestone report, and fixed UI issues.</li>
+        <li><strong>Junehee Lee:</strong> worked out the cloth and collision theory with Aiden, and added the wireframe and turntable toggles, random wind gusts, the home page, and interface alignment. <span class="todo">confirm</span></li>
+      </ul>
+    </section>
+  </main>
+</body>
+</html>
