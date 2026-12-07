@@ -180,16 +180,6 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
         wasDemo=ui.demo;
         while(accumulator>=stepDt){
             // One gust clock drives both layers so the top and bottom move together.
-<<<<<<< HEAD
-            // The landing page walks into a steady headwind (flow toward -z) whatever the Fit settings say.
-            // Demo mode blows harder and slowly turns the wind around the figure.
-            float strength=ui.demo ? 1.3f*ui.strength : ui.strength;
-            float direction=ui.demo ? ui.direction+float(.5*windClock) : ui.direction;
-            if(ui.home) { strength=.6f; direction=-1.5708f; }
-            const Gust gust=windGust(windClock,strength,direction);
-            for(auto& sim:outfit) if(sim) sim->step(stepDt,(ui.home || ui.demo || ui.wind)?gust.strength:0,gust.direction);
-            windClock+=stepDt;
-=======
             // The landing page walks into a steady headwind; demo mode sweeps the wind around the body.
             const float strength=ui.home ? .6f : ui.demo ? 1.3f*ui.strength : ui.strength;
             const float direction=ui.home ? -1.5708f : ui.demo ? ui.direction+float(.5*windClock) : ui.direction;
@@ -209,7 +199,6 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
                 for(auto& sim:outfit) if(sim) sim->step(stepDt,wind,gust.direction);
             }
             if(!ui.demo) windClock+=stepDt;
->>>>>>> 02755dbec18cb625d247bd84e7f17a49fae74e82
             if(outfit[0] && outfit[1]) layerOutfit(*outfit[0],*outfit[1]);
             accumulator-=stepDt;
         }
