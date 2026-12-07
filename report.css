@@ -179,7 +179,7 @@ figcaption { font-size: .91rem; line-height: 1.5; }
 
 @media print {
   :root { background: white; color: #201b1e; }
-  body { font-size: 9.8pt; line-height: 1.28; }
+  body { font-size: 9.5pt; line-height: 1.23; }
   .shell { width: auto; }
   .site-header, .hero-action, .site-footer, .angle-picker, .evidence-links, .skip-link { display: none !important; }
   .hero, .results { background: white; color: inherit; padding: 0; }
@@ -204,10 +204,11 @@ figcaption { font-size: .91rem; line-height: 1.5; }
   #lessons { break-before: auto; }
   .results { margin-top: 9pt; }
   .results-header { margin-bottom: 5pt; }
-  .study-header { margin-bottom: 4pt; }
+  .study-header { grid-area: study-title; align-self: end; margin-bottom: 4pt; }
   .results-header p, .study-header p, figcaption { font-size: 8.4pt; line-height: 1.25; }
-  .size-study { margin-bottom: 12pt; }
-  .size-plates { max-width: 4.1in; margin-inline: auto; }
+  .size-study { display: grid; grid-template: "study-title plates" auto "study-caption plates" auto / minmax(0, 1fr) 4.1in; column-gap: 12pt; margin-bottom: 10pt; }
+  .size-plates { grid-area: plates; }
+  .size-study > figcaption { grid-area: study-caption; }
   .size-plate span { font-size: 21pt; }
   .feature-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12pt; max-width: 5.4in; margin-inline: auto; }
   .size-study > figcaption, .feature-figures figcaption { margin-top: 3pt; }
@@ -221,10 +222,10 @@ figcaption { font-size: .91rem; line-height: 1.5; }
   .evaluation-results { gap: 4pt; }
   .evaluation-results dd { margin-top: 1pt; }
   .evaluation .evidence-links { display: flex !important; font-size: 8pt; gap: 2pt 8pt; margin-top: 4pt; }
-  .start-plates { max-width: 3.6in; margin-inline: auto; }
-  .start-plate span { font-size: 7.5pt; margin: 3pt; }
+  .starting-point .chapter-body { display: grid; grid-template-columns: 2.45in minmax(0, 1fr); gap: 10pt; align-items: start; }
+  .start-plate span { position: static; display: block; margin: 0; padding: 2pt; border-radius: 0; font-size: 7pt; }
   .start-figure figcaption { max-width: none; }
-  .start-table { margin-top: 6pt; font-size: 8.6pt; line-height: 1.25; break-inside: avoid; }
+  .start-table { margin-top: 0; font-size: 8.3pt; line-height: 1.22; break-inside: avoid; }
   .start-table :is(th, td) { padding: 2pt 4pt; }
   .references, .team { margin-top: 9pt; font-size: 9pt; }
   .reference-list { gap: 2pt; }
