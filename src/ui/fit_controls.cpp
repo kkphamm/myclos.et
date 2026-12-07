@@ -120,6 +120,45 @@ void unitToggle(Ui& ui,const char* id,float right,float y) {
     ImGui::PopID();
 }
 
+void sizeChart(const Ui& ui) {
+    const auto& item=items[ui.item()];
+    gap(2);
+    section(item.bottom()?"FINISHED BOTTOM":"FINISHED TOP");
+    const float unit=ui.inches?2.54f:1.f;
+    ImGui::PushStyleColor(ImGuiCol_TableHeaderBg,tint);
+    if(ImGui::BeginTable("Garment dimensions",4,ImGuiTableFlags_BordersInnerH)) {
+        ImGui::TableSetupColumn(ui.inches?"Measure (in)":"Measure (cm)",ImGuiTableColumnFlags_WidthFixed,
+                                ImGui::CalcTextSize("Sleeve from back").x);
+        for(const char* size:sizes) ImGui::TableSetupColumn(size,ImGuiTableColumnFlags_WidthStretch);
+        ImGui::TableHeadersRow();
+        ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg,pale,ui.size()+1);
+        auto row=[&](const char* name,float GarmentSize::*field) {
+            if(std::none_of(item.sizes.begin(),item.sizes.end(),[&](const GarmentSize& size){return size.*field>0;})) return;
+            ImGui::TableNextRow(); ImGui::TableNextColumn(); ImGui::TextUnformatted(name);
+            ImGui::TableSetBgColor(ImGuiTableBgTarget_CellBg,pale,ui.size()+1);
+            for(int i=0;i<3;++i) {
+                ImGui::TableNextColumn();
+                const float value=item.sizes[i].*field;
+                if(value>0) ImGui::Text(ui.inches?"%.2f":"%.1f",value/unit);
+                else ImGui::TextDisabled("—");
+            }
+        };
+        row(item.bottom()?"Length":"Back length",&GarmentSize::lengthCm);
+        row("Chest, flat",&GarmentSize::chestFlatCm);
+        row("Shoulder span",&GarmentSize::shoulderCm);
+        row("Sleeve from back",&GarmentSize::sleeveFromBackCm);
+        row("Waist, around",&GarmentSize::waistCircCm);
+        row("Hip, around",&GarmentSize::hipCircCm);
+        row("Inseam",&GarmentSize::inseamCm);
+        row("Thigh, flat",&GarmentSize::thighFlatCm);
+        row("Cuff, flat",&GarmentSize::hemFlatCm);
+        row("Back slit",&GarmentSize::slitLengthCm);
+        ImGui::EndTable();
+    }
+    ImGui::PopStyleColor();
+    if(item.url && *item.url) ImGui::TextLinkOpenURL("Size chart source",item.url);
+}
+
 } // namespace
 
 void inspector(Ui& ui,float x,float width,float height) {
@@ -129,13 +168,14 @@ void inspector(Ui& ui,float x,float width,float height) {
     auto* dl=ImGui::GetWindowDrawList();
     ImVec2 p=ImGui::GetCursorScreenPos();
     label(dl,{p.x,p.y-6},serif,36,wine,"fit settings");
-    unitToggle(ui,"Body units",p.x+ImGui::GetContentRegionAvail().x,p.y+2);
+    unitToggle(ui,"Fit units",p.x+ImGui::GetContentRegionAvail().x,p.y+2);
     ImGui::SetCursorScreenPos(p);
     ImGui::Dummy({1,33});
     rule();
     outfitRow(ui,0);
     gap(10);
     outfitRow(ui,1);
+    if(!ui.store && ui.item()>=0) sizeChart(ui);
     rule();
     section("FITTING MODEL");
     const float half=(ImGui::GetContentRegionAvail().x-5)/2;
