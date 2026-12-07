@@ -131,7 +131,7 @@ void store(Ui& ui,const std::vector<unsigned>& thumbs,float width,float height) 
     if(choice("Men",ui.mensCollection,67,26)) ui.mensCollection=true;
     ImGui::PopID();
     int count=0,ready=0;
-    for(size_t i=0;i<items.size();++i) if(items[i].mens==ui.mensCollection) {
+    for(size_t i=0;i<items.size();++i) if(items[i].mens==ui.mensCollection && !items[i].hidden) {
         ++count; if(thumbs[i]) ++ready;
     }
     char status[80];
@@ -147,7 +147,7 @@ void store(Ui& ui,const std::vector<unsigned>& thumbs,float width,float height) 
     const float top=ImGui::GetCursorScreenPos().y;
     int slot=0;
     for(size_t i=0;i<items.size();++i) {
-        if(items[i].mens!=ui.mensCollection) continue;
+        if(items[i].mens!=ui.mensCollection || items[i].hidden) continue;
         const float x=left+(slot%columns)*(cardW+gutter),y=top+(slot/columns)*(imageH+caption+gutter);
         ++slot;
         const ImVec2 p(x,y), imageEnd(x+cardW,y+imageH),end(x+cardW,imageEnd.y+caption);

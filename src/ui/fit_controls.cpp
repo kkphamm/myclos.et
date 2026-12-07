@@ -83,7 +83,7 @@ void outfitRow(Ui& ui,int slot) {
         if(ImGui::Selectable("None",worn<0)) ui.remove(slot);
         if(worn<0) ImGui::SetItemDefaultFocus();
         for(size_t i=0;i<items.size();++i) {
-            if(items[i].bottom()!=bottom) continue;
+            if(items[i].bottom()!=bottom || items[i].hidden) continue;
             std::string option=std::string(items[i].name)+(items[i].mens?"  ·  Men":"  ·  Women");
             if(ImGui::Selectable(option.c_str(),worn==int(i))) {
                 ui.wear(int(i)); ui.store=false;

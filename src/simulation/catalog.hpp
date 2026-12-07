@@ -63,6 +63,7 @@ struct Item {
     bool mens=false;
     bool lengthFromCenterBack=false;
     Fabric fabric=Fabric::CottonJersey;
+    bool hidden=false; // kept for tests and reports, left out of the closet and garment lists
     constexpr bool tee() const { return cut==Cut::Tee || cut==Cut::OversizedTee; }
     constexpr bool pants() const { return cut==Cut::Trousers || cut==Cut::WideTrousers || cut==Cut::Joggers; }
     constexpr float supportFraction() const {
@@ -99,7 +100,7 @@ constexpr GarmentSize pantsInches(float waist,float hips,float thigh,float hem,f
 inline constexpr std::array<Item,24> builtInItems = {{
     {"Random Ribbed Tank Top", "Off White", Cut::Tank, false, {237/255.f,229/255.f,217/255.f},
      "427391", "https://www.uniqlo.com/us/en/products/E427391-000/00?colorDisplayCode=01&sizeDisplayCode=003",
-     {chartInches(22.75f,14.25f), chartInches(23.5f,15.5f), chartInches(24.25f,16.75f)}, false, false, Fabric::RibKnit},
+     {chartInches(22.75f,14.25f), chartInches(23.5f,15.5f), chartInches(24.25f,16.75f)}, false, false, Fabric::RibKnit, true},
     {"AIRism Seamless Tank Top", "Blue", Cut::Tank, false, {81/255.f,87/255.f,110/255.f},
      "433735", "https://www.uniqlo.com/us/en/products/E433735-000/00?colorDisplayCode=68",
      {chartInches(28.5f,17.25f), chartInches(29.25f,18.5f), chartInches(30,19.75f)}, false, false, Fabric::SmoothKnit},

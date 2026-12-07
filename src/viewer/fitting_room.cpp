@@ -144,7 +144,7 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
         int ready=0, missing=-1;
         int visible=0;
         for(size_t i=0;i<cards.size();++i) {
-            if(items[i].mens!=ui.mensCollection) continue;
+            if(items[i].mens!=ui.mensCollection || items[i].hidden) continue;
             ++visible;
             auto& card=cards[i];
             if(card.sim){
