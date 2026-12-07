@@ -17,6 +17,7 @@
       <a class="wordmark" href="#top" aria-label="myclos.et, back to top">myclos.et</a>
       <nav aria-label="Report sections">
         <a href="#abstract">Abstract</a>
+        <a href="#starting-point">Starting point</a>
         <a href="#approach">Approach</a>
         <a href="#results">Results</a>
         <a href="#team">Team</a>
@@ -40,6 +41,7 @@
               <a href="https://kkphamm.github.io/myclos.et/">Report website</a>
               <span>Final slides pending</span>
               <span>Final team video pending</span>
+              <a href="#showcase">Showcase clip</a>
             </nav>
           </div>
         </div>
@@ -55,17 +57,44 @@
 
     <section class="shell chapter abstract" id="abstract" aria-labelledby="abstract-title">
       <h2 id="abstract-title">Abstract</h2>
-      <p>myclos.et is a desktop fitting room for exploring how clothes hang on different bodies. Users adjust five body measurements and arm lift, then compare 24 selectable garments in S, M, and L. A CPU mass–spring solver drapes size-chart patterns over two adjustable models. An OpenGL viewer shows silhouette, relative stretch, and movement under wind. We measured fit and re-draping across body sizes and evaluated the cost of improving solver and collision resolution.</p>
+      <p>myclos.et is a desktop fitting room for exploring how clothes hang on different bodies. Users adjust five body measurements, then compare 24 selectable garments in S, M, and L. A CPU mass–spring solver drapes size-chart patterns over two adjustable models. An OpenGL viewer shows silhouette, relative stretch, and movement under wind. We measured fit and re-draping across body sizes and evaluated the cost of improving solver and collision resolution.</p>
+    </section>
+
+    <section class="shell chapter starting-point" id="starting-point" aria-labelledby="starting-title">
+      <h2 id="starting-title">Starting point</h2>
+      <div class="chapter-body">
+        <figure class="start-figure">
+          <div class="start-plates">
+            <div class="start-plate"><img src="evidence/starting-point/hw4-sheet.webp" width="600" height="800" alt="The CS184 HW4 cloth simulator: one square sheet draped over a sphere, shaded by surface normal." loading="lazy"><span>1 · Course theory</span></div>
+            <div class="start-plate"><img src="evidence/starting-point/demo1-prototype.webp" width="600" height="800" alt="The Demo 1 prototype: a gray featureless mannequin in a ribbed tank top and narrow skirt." loading="lazy"><span>2 · Code we started from</span></div>
+            <div class="start-plate"><img src="evidence/final-current/hero-crew-and-denim.webp" width="600" height="800" alt="The final app: a Blender Studio fitting model in a peach crew neck tee and denim shorts." loading="lazy"><span>3 · Final output</span></div>
+          </div>
+          <figcaption><strong>Figure 0.</strong> (1) <a href="https://cs184.eecs.berkeley.edu/fa26/hw/hw4/">HW4 ClothSim</a>: one square sheet, masses and springs, Verlet integration, and collisions with a sphere and plane. (2) Our <a href="https://github.com/kkphamm/myclos.et/tree/2f8bf8a">Demo 1 prototype</a> (commit 2f8bf8a, November 18), an AI-assisted first build that applied those ideas to garments on a gray mannequin. (3) The final app on December 6, after 68 team commits.</figcaption>
+        </figure>
+
+        <table class="start-table">
+          <caption>What the team built on top of Demo 1</caption>
+          <thead><tr><th scope="col"></th><th scope="col">Starting point (Demo 1)</th><th scope="col">Final output</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Bodies</th><td>Gray MakeHuman mannequins with five measurement sliders</td><td>Blender Studio female and male figures. Chest, waist and hip edits blend across neighboring sections, and the body rebuilds in the background</td></tr>
+            <tr><th scope="row">Garments</th><td>11 UNIQLO items</td><td>24 items, including sleeved tees, shorts and the Berkeley crew, plus import of UNIQLO crew-neck size charts</td></tr>
+            <tr><th scope="row">Body edits</th><td>A measurement change interrupted the drape</td><td>Cloth carries its position and motion history into the changed body, so the fit updates live</td></tr>
+            <tr><th scope="row">Motion</th><td>Wind on a standing figure</td><td>Wind plus a walking Demo mode</td></tr>
+            <tr><th scope="row">App</th><td>Try On and Closet views</td><td>A home view, fit-keyed closet preview caching, Windows support, and a responsive UI during simulation</td></tr>
+            <tr><th scope="row">Evaluation</th><td>One tank top benchmarked on three bodies</td><td>A controlled fit grid plus solver, collision-field and frame-time sweeps (see <a href="#evaluation">Controlled evaluation</a>)</td></tr>
+          </tbody>
+        </table>
+      </div>
     </section>
 
     <section class="shell chapter" id="approach" aria-labelledby="approach-title">
       <h2 id="approach-title">Technical approach</h2>
       <div class="chapter-body">
         <h3>Starting point and team work</h3>
-        <p>We began with an <a href="https://github.com/kkphamm/myclos.et/tree/2f8bf8a">AI-assisted fitting-room prototype</a> informed by the mass–spring sheet in <a href="https://cs184.eecs.berkeley.edu/fa26/hw/hw4/">CS184 HW4</a>. Our team integrated adjustable Blender Studio figures, extended size-chart patterns and outfit layers, added arm lift, walking contact, and tee imports, and improved live edits and closet previews. The final app supports sleeves and trousers beyond the sleeveless patterns in our proposal.</p>
+        <p>We began with an <a href="https://github.com/kkphamm/myclos.et/tree/2f8bf8a">AI-assisted fitting-room prototype</a> informed by the mass–spring sheet in <a href="https://cs184.eecs.berkeley.edu/fa26/hw/hw4/">CS184 HW4</a> (<a href="#starting-point">Figure 0</a>). Our team integrated adjustable Blender Studio figures, extended size-chart patterns and outfit layers, added walking contact and tee imports, and improved live edits and closet previews. The final app supports sleeves and trousers beyond the sleeveless patterns in our proposal.</p>
 
         <h3>From measurements to meshes</h3>
-        <p>Each A-pose figure has three presets. Height scales the vertical proportions. Girth adjustments blend through neighboring cross-sections, shoulder edits spread across the collar, and arm lift rotates both arms at the shoulder. The deformed skin also supplies the tape measurements and body contact geometry.</p>
+        <p>Each A-pose figure has three presets. Height scales the vertical proportions. Girth adjustments blend through neighboring cross-sections, and shoulder edits spread across the collar. The deformed skin also supplies the tape measurements and body contact geometry.</p>
         <p>Front and back garment panels share seam particles. Each size has its own rest dimensions. The chest ring uses twice the published flat width. Sleeves attach to armholes, and trousers split at a shared crotch into separately drafted inseams. The app can import compatible UNIQLO crew-neck size charts or accept the measurements manually. The Berkeley sweatshirt combines published body dimensions with estimated sleeve lengths.</p>
 
         <h3>Drape, contact, and motion</h3>
@@ -73,8 +102,10 @@
         <p>Near the skin, the distance field samples exact point-to-triangle distances. Two chamfer sweeps extend those distances and ray-crossing parity supplies the sign. The solver pushes cloth to a small clearance along the field gradient. The default grid uses about 192 cells across the longest axis to balance contact accuracy against the cost of rebuilding the field during a body edit.</p>
         <p>We use a signed distance field of the adjustable skin for body contact and a spatial hash for cloth self-contact. Edge and face-center samples catch crossings between vertices, and the draped lower garment supports the top near the waist. Our discrete samples and sliding damping use a subset of the contact ideas described by Bridson, Fedkiw, and Anderson. The simulator can still miss a crossing between samples. For walking trousers, the renderer checks the smoothed fabric against the posed skin and preserves the simulated clearance near the cuff.</p>
 
-        <h3 id="lessons">Problems and lessons</h3>
-        <p>Body edits originally interrupted the drape, so we now carry both cloth position and motion history into the changed body. Background rebuilds and fit-keyed preview caching keep the interface responsive. Skin could show through at shoulders, hips, and hems, especially where a triangle crossed the body between clear vertices. We learned to keep the camera fixed for size comparisons and to use independent triangle tests alongside screenshots and stretch values.</p>
+        <h3 id="lessons">Problems encountered</h3>
+        <p>Body edits originally interrupted the drape, so we now carry both cloth position and motion history into the changed body. Background rebuilds and fit-keyed preview caching keep the interface responsive. Skin could show through at shoulders, hips, and hems, especially where a triangle crossed the body between clear vertices, so we added edge and face-center contact samples.</p>
+        <h3>Lessons learned</h3>
+        <p>The springs from HW4 were not enough for clothing. Under a garment’s weight they stretched like rubber, and halving the timestep only cut full-detail p95 stretch from 15.35% to 12.35% while nearly doubling cost, so strain limiting did the real work. Collision accuracy is a trade-off against interactivity: a finer field is cheap to query but must be rebuilt on every body edit, and 192 cells (5.5% disagreement, 14.4 ms) was our compromise. We also learned to keep the camera fixed for size comparisons and to use independent triangle tests alongside screenshots and stretch values.</p>
       </div>
     </section>
 
@@ -117,10 +148,15 @@
           </figure>
         </div>
 
+        <figure class="showcase-clip" id="showcase">
+          <video src="evidence/final-current/live-fit.mp4" poster="evidence/final-current/live-fit-poster.webp" width="480" height="640" autoplay muted loop playsinline aria-label="Screen capture of the fitting room: the stretch overlay updates as the waist slider moves, then wind blows the tee."></video>
+          <figcaption><strong>Figure 4. Showcase clip: live re-draping.</strong> A screen capture of the native app at 2× speed. With the stretch overlay on, the waist slider moves from 62 to 100 cm and back to 93 cm, then wind is switched on. The size S tee and Easy Wide Pants re-drape on the changing body without restarting the simulation. <a href="evidence/final-current/live-fit.mp4">Download the clip</a>.</figcaption>
+        </figure>
+
         <div class="result-notes">
           <div>
             <h3>Walking contact</h3>
-            <p>We checked 3,156 sampled poses for Cargo Jogger Pants and Easy Wide Pants in the landing-page walk and Demo. The rendered cloth cleared the skin in these checks, which covered both Classic figures in M plus S and L on each garment’s native figure. These results test visible garment contact. Sizing recommendations would require validation against physical garments.</p>
+            <p>Demo mode walks the fitting model in Cargo Jogger Pants or Easy Wide Pants, and the renderer checks the smoothed fabric against the posed skin. These results show simulated fit; sizing recommendations would require validation against physical garments.</p>
           </div>
           <figure>
             <img src="evidence/final-current/demo-walk.webp" width="1440" height="900" alt="The current app in Demo mode, with the fitting model mid-stride in a purple tee and trousers." loading="lazy">
@@ -171,7 +207,7 @@
     <section class="shell chapter team" id="team" aria-labelledby="team-title">
       <h2 id="team-title">Team contributions</h2>
       <dl class="contributions">
-        <div><dt>Kenny Pham</dt><dd>Built the base OpenGL application, cloth solver, adjustable fitting models, garment catalog, and closet preview pipeline. Expanded the garment library and implemented arm lift.</dd></div>
+        <div><dt>Kenny Pham</dt><dd>Built the base OpenGL application, cloth solver, adjustable fitting models, garment catalog, and closet preview pipeline. Expanded the garment library.</dd></div>
         <div><dt>Aiden Solomon</dt><dd>Developed simulation and fit-evaluation theory with Junehee. Integrated the authored Blender Studio bodies, refined measurement controls, added Windows support, and implemented UNIQLO tee import.</dd></div>
         <div><dt>Jeslyn Nguyen</dt><dd>Parallelized contact-grid work, optimized tape measurements, and moved body rebuilds to a background worker. Refined hands, arm pose, measurement units, and the fitting and closet interfaces.</dd></div>
         <div><dt>Junehee Lee</dt><dd>Developed the theoretical approach to integration, body contact, and fit evaluation with Aiden. Built the app’s home view and refined fitting-view controls and layout.</dd></div>
