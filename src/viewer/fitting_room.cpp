@@ -89,7 +89,10 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
 
         const bool reset=ui.reset;
         ui.reset=false;
-        const DrapeKey wantedForm{ui.body,0,ui.masculine};
+        // Demo mode walks with the arms lowered to the sides, whatever the arm-lift slider says.
+        Body wantedBody=ui.body;
+        if(ui.demo) wantedBody.armAngle=-15.f; // lower than this and the hands cut through a tee hem
+        const DrapeKey wantedForm{wantedBody,0,ui.masculine};
         bool formChanged=false, modelChanged=false;
         if(formJob.valid() && formJob.wait_for(std::chrono::seconds(0))==std::future_status::ready) {
             Form next=formJob.get();
