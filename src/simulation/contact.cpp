@@ -103,11 +103,30 @@ struct Triangle {
             return dot(du,du)<dot(dv,dv);
         });
     }
+
+    bool cut(const Triangle& other,Vec3 axis,float& lo,float& hi) const {
+        const Vec3 points[]={a,b,c};
+        float distances[3];
+        for(int i=0;i<3;++i) distances[i]=dot(other.normal,sub(points[i],other.a));
+        const auto limits=std::minmax_element(std::begin(distances),std::end(distances));
+        if(*limits.first>=-2e-6f || *limits.second<=2e-6f) return false;
+        lo=std::numeric_limits<float>::infinity();
+        hi=-lo;
+        for(int i=0;i<3;++i) {
+            const int j=(i+1)%3;
+            if((distances[i]<0)==(distances[j]<0)) continue;
+            const float t=distances[i]/(distances[i]-distances[j]);
+            const float position=mix(dot(axis,points[i]),dot(axis,points[j]),t);
+            lo=std::min(lo,position);
+            hi=std::max(hi,position);
+        }
+        return true;
+    }
 };
 
 class PosedSurface {
     struct Face { Triangle triangle; Vec3 lo,hi; };
-    struct Bin { std::vector<int> nearby,rays; };
+    struct Bin { std::vector<int> nearby,close; };
     struct Ray { int hits=0; float front,back; };
     static constexpr float cell=.020f,search=.026f,gap=.006f;
     float x0,y0;
@@ -127,10 +146,11 @@ class PosedSurface {
         Ray result{0,infinity,-infinity};
         // Consistent offsets avoid counting coincident triangle edges twice.
         p.x+=.0000007f; p.y+=.0000003f;
-        for(int index:bin.rays) {
+        for(int index:bin.close) {
             const Face& face=faces[index];
             if(p.x<face.lo.x || p.x>face.hi.x || p.y<face.lo.y || p.y>face.hi.y) continue;
             const auto& t=face.triangle;
+            if(std::abs(t.normal.z)<1e-8f) continue;
             const Vec3 corners[]={t.a,t.b,t.c};
             bool covers=false;
             for(int k=0;k<3;++k) {
@@ -177,10 +197,9 @@ public:
             for(int y=std::max(0,row(lo.y-search));y<=std::min(ny-1,row(hi.y+search));++y)
                 for(int x=std::max(0,column(lo.x-search));x<=std::min(nx-1,column(hi.x+search));++x)
                     bins[y*nx+x].nearby.push_back(index);
-            if(std::abs(triangle.normal.z)>=1e-8f)
-                for(int y=row(lo.y-.000001f);y<=std::min(ny-1,row(hi.y));++y)
-                    for(int x=column(lo.x-.000001f);x<=column(hi.x);++x)
-                        bins[y*nx+x].rays.push_back(index);
+            for(int y=std::max(0,row(lo.y-gap));y<=std::min(ny-1,row(hi.y+gap));++y)
+                for(int x=std::max(0,column(lo.x-gap));x<=std::min(nx-1,column(hi.x+gap));++x)
+                    bins[y*nx+x].close.push_back(index);
             faces.push_back({triangle,lo,hi});
         }
     }
@@ -194,7 +213,7 @@ public:
         const Triangle* nearest=nullptr;
         Vec3 point{};
         float best=inside ? search*search : gap*gap;
-        for(int index:candidates->nearby) {
+        for(int index:(inside ? candidates->nearby : candidates->close)) {
             const Face& f=faces[index];
             const float dx=std::max({0.f,f.lo.x-p.x,p.x-f.hi.x});
             const float dy=std::max({0.f,f.lo.y-p.y,p.y-f.hi.y});
@@ -214,43 +233,69 @@ public:
         }
         return result;
     }
+
+    Vec3 faceCorrection(Vec3 a,Vec3 b,Vec3 c) const {
+        const Vec3 lo{std::min({a.x,b.x,c.x}),std::min({a.y,b.y,c.y}),std::min({a.z,b.z,c.z})};
+        const Vec3 hi{std::max({a.x,b.x,c.x}),std::max({a.y,b.y,c.y}),std::max({a.z,b.z,c.z})};
+        const Triangle cloth(a,b,c);
+        Vec3 correction{};
+        float best=std::numeric_limits<float>::infinity();
+        int bestIndex=std::numeric_limits<int>::max();
+        auto check=[&](const Bin& candidates) {
+            for(int index:candidates.close) {
+                const Face& f=faces[index];
+                if(hi.x<=f.lo.x || lo.x>=f.hi.x || hi.y<=f.lo.y || lo.y>=f.hi.y || hi.z<=f.lo.z || lo.z>=f.hi.z) continue;
+                const auto& skin=f.triangle;
+                const Vec3 axis=cross(cloth.normal,skin.normal);
+                float a0,a1,b0,b1;
+                if(!cloth.cut(skin,axis,a0,a1) || !skin.cut(cloth,axis,b0,b1) ||
+                   std::min(a1,b1)-std::max(a0,b0)<=2e-6f*std::sqrt(dot(axis,axis))) continue;
+                const float penetration=-std::min({dot(skin.normal,sub(a,skin.a)),dot(skin.normal,sub(b,skin.a)),
+                                                   dot(skin.normal,sub(c,skin.a))});
+                if(penetration>best || (penetration==best && index>=bestIndex)) continue;
+                best=penetration;
+                bestIndex=index;
+                correction=offset({},skin.normal,std::min(.012f,penetration+.002f));
+            }
+        };
+        // The bins include a gap margin, which avoids duplicate checks on small faces.
+        const int y0=std::max(0,row(lo.y+gap)),y1=std::min(ny-1,row(std::max(lo.y+gap,hi.y-gap)));
+        const int x0=std::max(0,column(lo.x+gap)),x1=std::min(nx-1,column(std::max(lo.x+gap,hi.x-gap)));
+        for(int y=y0;y<=y1;++y)
+            for(int x=x0;x<=x1;++x) check(bins[y*nx+x]);
+        return correction;
+    }
 };
 }
 
-void separatePosedCloth(const Mesh& body,Mesh& cloth) {
-    if(body.positions.empty() || cloth.positions.empty()) return;
-    const float top=std::max_element(cloth.positions.begin(),cloth.positions.end(),
-                                    [](Vec3 a,Vec3 b) { return a.y<b.y; })->y;
+void separatePosedCloth(const Mesh& body,Mesh& cloth,Mesh* other) {
+    if(body.positions.empty()) return;
+    float top=-std::numeric_limits<float>::infinity();
+    for(auto* mesh:{&cloth,other}) if(mesh)
+        for(Vec3 p:mesh->positions) top=std::max(top,p.y);
+    if(!std::isfinite(top)) return;
     const PosedSurface surface(body,top);
-    std::vector<bool> moved(cloth.positions.size());
-    for(size_t i=0;i<cloth.positions.size();++i) {
-        Vec3& p=cloth.positions[i];
-        const Vec3 corrected=surface.project(p),delta=sub(corrected,p);
-        moved[i]=dot(delta,delta)>1e-12f;
-        p=corrected;
-    }
-    // shortcut: sample hip faces between cleared vertices, use exact face contact if narrow folds still clip.
-    for(int pass=0;pass<2;++pass) {
-        bool repaired=false;
-        for(auto face:cloth.triangles) {
-            if(!moved[face[0]] && !moved[face[1]] && !moved[face[2]]) continue;
-            Vec3& a=cloth.positions[face[0]];
-            Vec3& b=cloth.positions[face[1]];
-            Vec3& c=cloth.positions[face[2]];
-            if(std::max({a.y,b.y,c.y})<top*.68f) continue;
-            auto sample=[&](Vec3 p) {
-                const Vec3 delta=sub(surface.project(p,true),p);
-                if(dot(delta,delta)<1e-12f) return;
-                a=offset(a,delta,1); b=offset(b,delta,1); c=offset(c,delta,1);
-                moved[face[0]]=moved[face[1]]=moved[face[2]]=true;
+    for(auto* mesh:{&cloth,other}) if(mesh) {
+        auto& points=mesh->positions;
+        for(Vec3& p:points) p=surface.project(p);
+        std::vector<bool> dirty(points.size(),true),next(points.size());
+        // Vertices alone miss a skin triangle crossing the middle of a garment face.
+        for(int pass=0;pass<16;++pass) {
+            bool repaired=false;
+            for(auto face:mesh->triangles) {
+                if(!dirty[face[0]] && !dirty[face[1]] && !dirty[face[2]]) continue;
+                const Vec3 push=surface.faceCorrection(points[face[0]],points[face[1]],points[face[2]]);
+                if(dot(push,push)<=1e-12f) continue;
+                for(int i:face) {
+                    points[i]=surface.project(offset(points[i],push,1),true);
+                    next[i]=true;
+                }
                 repaired=true;
-            };
-            sample({(a.x+b.x+c.x)/3,(a.y+b.y+c.y)/3,(a.z+b.z+c.z)/3});
-            sample({(a.x+b.x)*.5f,(a.y+b.y)*.5f,(a.z+b.z)*.5f});
-            sample({(b.x+c.x)*.5f,(b.y+c.y)*.5f,(b.z+c.z)*.5f});
-            sample({(c.x+a.x)*.5f,(c.y+a.y)*.5f,(c.z+a.z)*.5f});
+            }
+            if(!repaired) break;
+            dirty.swap(next);
+            std::fill(next.begin(),next.end(),false);
         }
-        if(!repaired) break;
     }
 }
 

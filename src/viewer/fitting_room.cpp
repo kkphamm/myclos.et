@@ -139,15 +139,19 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
                 else if(reset) sim=drape(body,item,size,masculine,contact);
                 else sim.emplace(body,item,size,masculine,contact);
                 changed=true;
+                if(slot==1) walkAmount=0; // A fresh bottom starts draped around standing legs.
             } else if(formChanged){
                 sim->updateBody(body,contact);
             }
         }
         if(topDrape.valid()) outfit[0]=topDrape.get();
-        if(changed && outfit[0] && outfit[1]) layerOutfit(*outfit[0],*outfit[1]);
-        // A garment draped at rest must not start mid-stride: the walking legs would cut through it.
-        // Restart the walk from standing so it eases in over the fresh drape (and stops at once on reset).
-        if(changed) walkAmount=0;
+        if(changed) {
+            if(reset || formChanged) walkAmount=0;
+            // Match a new garment to the current stride before layering it with the retained drape.
+            const Walk walk=Walk::at(form.rig,float(walkPhase),walkAmount);
+            for(auto& sim:outfit) if(sim) sim->walkTo(walk);
+            if(outfit[0] && outfit[1]) layerOutfit(*outfit[0],*outfit[1]);
+        }
 
         std::vector<unsigned> thumbs(cards.size());
         int ready=0, missing=-1;
@@ -182,6 +186,7 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
         accumulator=std::min(.065,accumulator+frameTime);
         previousTime=now;
         if(ui.store || reset) accumulator=0;
+        else if(formChanged) accumulator=std::max<double>(stepDt,accumulator); // Fit the new form before drawing it.
         if(ui.demo) {
             walkTime=capture.clampWalkTime(wasDemo ? walkTime+std::min(.065,frameTime) : 0.);
             windClock+=std::min(.065,frameTime);

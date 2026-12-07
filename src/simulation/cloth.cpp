@@ -43,9 +43,12 @@ Vec3 Simulation::projectRest(Vec3 p,float gap) const {
     }
     if(design.pants() && p.y<.15f) {
         const float ankle=design.cut==Cut::Joggers?.00032f*body.height:0.f;
-        p.y=std::max(p.y,std::max(ankle,contact.floorHeight(p))+gap);
+        // Loose cuffs settle on the floor when standing. The instep supports them during a stride.
+        const bool onInstep=design.cut==Cut::Joggers || walk.active() || legAngle!=0;
+        auto floor=[&](Vec3 point){ return onInstep?std::max(ankle,contact.floorHeight(point)):0.f; };
+        p.y=std::max(p.y,floor(p)+gap);
         p=contact.project(p,gap);
-        p.y=std::max(p.y,std::max(ankle,contact.floorHeight(p))+gap);
+        p.y=std::max(p.y,floor(p)+gap);
         return p;
     }
     return contact.project(p,gap);
@@ -271,6 +274,27 @@ void Simulation::updateAnchors() {
             }
         }
         cloth.positions[i]=previous[i]=p;
+    }
+    if(!design.elasticWaist()) return;
+
+    // Clear the body without cinching a waistband below its relaxed chart circumference.
+    Vec3 center{};
+    float girth=0;
+    for(size_t k=0;k<anchorIndices.size();++k) {
+        const Vec3 p=cloth.positions[anchorIndices[k]];
+        const Vec3 q=cloth.positions[anchorIndices[(k+1)%anchorIndices.size()]];
+        center=center+p;
+        girth+=std::hypot(p.x-q.x,p.z-q.z);
+    }
+    const float target=.01f*design.sizes[size].waistCircCm;
+    if(girth>=target || girth<=0) return;
+    center=center*(1.f/anchorIndices.size());
+    const float scale=target/girth;
+    for(int i:anchorIndices) {
+        Vec3 p=cloth.positions[i];
+        p.x=center.x+(p.x-center.x)*scale;
+        p.z=center.z+(p.z-center.z)*scale;
+        cloth.positions[i]=previous[i]=contact.project(p,surfaceGap);
     }
 }
 

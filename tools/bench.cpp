@@ -126,17 +126,36 @@ static void checkChartPattern(int item,int size) {
     const auto& chart=style.sizes[size];
     constexpr int ring=Simulation::ringSize, top=Simulation::panelRows, landmark=Simulation::measureRow;
     checkOpenings(sim.cloth,style.pants()?3:(style.bottom()?2:4));
-    auto girth=[&](int row){
+    auto girth=[&](int row,const std::vector<Vec3>& points){
         float metres=0;
         for(int i=0;i<ring;++i){
-            Vec3 a=pts[row*ring+i], b=pts[row*ring+(i+1)%ring];
+            Vec3 a=points[row*ring+i], b=points[row*ring+(i+1)%ring];
             metres+=std::hypot(a.x-b.x,a.z-b.z);
         }
         return metres*100;
     };
+    if(style.elasticWaist())
+        require(girth(style.pants()?0:top,sim.cloth.positions)+.03f>=chart.waistCircCm,
+                "fitted elastic waist lost its relaxed circumference");
     if(style.pants()) {
-        require(std::abs(girth(0)-chart.waistCircCm)<.03f && std::abs(girth(Simulation::trouserHipRow)-chart.hipCircCm)<.03f,"trouser waist or hips differ from chart");
+        require(std::abs(girth(0,pts)-chart.waistCircCm)<.03f && std::abs(girth(Simulation::trouserHipRow,pts)-chart.hipCircCm)<.03f,"trouser waist or hips differ from chart");
         checkTrouserLegs(pts,chart);
+        if(chart.lengthCm>0) {
+            const int fork=sim.limbs().front().first/ring;
+            for(int side:{-1,1}) {
+                const int column=side<0?0:ring/2;
+                float tape=0;
+                Vec3 previous=pts[column];
+                auto measureTo=[&](Vec3 p) {
+                    tape+=std::hypot(p.x-previous.x,p.y-previous.y,p.z-previous.z);
+                    previous=p;
+                };
+                for(int row=1;row<=fork;++row) measureTo(pts[row*ring+column]);
+                for(const auto& band:sim.limbs())
+                    if(band.side==side) measureTo(pts[band.first+band.count/2]);
+                require(std::abs(tape*100-chart.lengthCm)<.03f,"outside leg seam differs from chart");
+            }
+        }
         return;
     }
     require(pts.size()>=(top+1)*ring,"garment lacks chart landmarks");
@@ -145,10 +164,10 @@ static void checkChartPattern(int item,int size) {
                  style.lengthFromCenterBack?sim.centerBackLengthCm(pts):sim.backLengthCm(pts);
     require(std::abs(length-chart.lengthCm)<.02f,"pattern length differs from size chart");
     if(style.bottom()) {
-        require(std::abs(girth(top)-chart.waistCircCm)<.02f,"waist differs from size chart");
-        require(std::abs(girth(landmark)-chart.hipCircCm)<.02f,"hip differs from size chart");
+        require(std::abs(girth(top,pts)-chart.waistCircCm)<.02f,"waist differs from size chart");
+        require(std::abs(girth(landmark,pts)-chart.hipCircCm)<.02f,"hip differs from size chart");
         if(style.flaredHem)
-            require(girth(landmark*2/3)<chart.hipCircCm && girth(0)>1.3f*chart.hipCircCm,"mermaid flare starts too high or lacks hem sweep");
+            require(girth(landmark*2/3,pts)<chart.hipCircCm && girth(0,pts)>1.3f*chart.hipCircCm,"mermaid flare starts too high or lacks hem sweep");
         if(chart.slitLengthCm>0) {
             size_t slitRows=pts.size()-(top+1)*ring;
             require(slitRows>0 && slitRows<landmark,"missing open back slit");
@@ -156,7 +175,7 @@ static void checkChartPattern(int item,int size) {
             require(std::abs(slit-chart.slitLengthCm)<.02f,"back slit differs from size chart");
         }
     } else {
-        require(std::abs(girth(landmark)*.5f-chart.chestFlatCm)<.02f,"chest differs from size chart");
+        require(std::abs(girth(landmark,pts)*.5f-chart.chestFlatCm)<.02f,"chest differs from size chart");
         for(int k=0;k<ring;++k) {
             const Vec3 a=pts[top*ring+k],b=pts[top*ring+(ring+ring/2-k)%ring];
             require(std::hypot(a.x+b.x,a.y-b.y,a.z-b.z)<.00001f,"asymmetric neckline or armholes");
@@ -167,6 +186,17 @@ static void checkChartPattern(int item,int size) {
             checkSleeves(sim,chart);
         }
     }
+}
+
+static void checkSizeCharts() {
+    for(int item=0;item<int(items.size());++item) for(int size=0;size<3;++size) {
+        try {
+            checkChartPattern(item,size);
+        } catch(const std::exception& error) {
+            throw std::runtime_error(std::string(items[item].name)+" "+"SML"[size]+": "+error.what());
+        }
+    }
+    std::cout<<"Passed "<<3*items.size()<<" chart-to-pattern comparisons.\n";
 }
 
 static void checkAvatar(bool masculine) {
@@ -204,8 +234,8 @@ static void check() {
     require(windMotion>.001f,"wind did not move the garment on the authored pose");
     require(*std::max_element(windy.stretch.begin(),windy.stretch.end())>.001f,
             "cloth did not report stretch on the authored pose");
+    checkSizeCharts();
     for(int item=0;item<int(items.size());++item) {
-        for(int size=0;size<3;++size) checkChartPattern(item,size);
         Simulation sim(presets[0],item,1);
         const auto springs=sim.springs;
         for(int i=0;i<100;++i) sim.step(stepDt);
@@ -304,7 +334,7 @@ static void check() {
         auto edited=original; edited.body.*field+=1;
         require(!(original==edited),"measurement change reused stale drape");
     }
-    std::cout<<"Passed all "<<3*items.size()<<" chart-to-pattern comparisons, morphology, cloth state, stretch and cache-key checks.\n";
+    std::cout<<"Passed morphology, cloth state, stretch and cache-key checks.\n";
 
     const auto onePiece=parseUniqloLink("https://www.uniqlo.com/us/en/products/E488247-000/00?colorDisplayCode=00&sizeDisplayCode=003");
     require(onePiece && onePiece->size==0 && onePiece->catalogIndex(),"US shirt link did not resolve to Small");
@@ -346,7 +376,8 @@ static std::string cpu() {
 
 int main(int argc,char** argv) try {
     if(argc==2 && std::string(argv[1])=="--check"){ check(); return 0; }
-    if(argc!=2){std::cerr<<"Usage: mycloset_bench OUTPUT.csv | --check\n"; return 2;}
+    if(argc==2 && std::string_view(argv[1])=="--check-sizes"){ checkSizeCharts(); return 0; }
+    if(argc!=2){std::cerr<<"Usage: mycloset_bench OUTPUT.csv | --check | --check-sizes\n"; return 2;}
     std::ofstream out(argv[1]);
     out.exceptions(std::ios::badbit|std::ios::failbit);
     out<<"case,body,size,phase,vertices,steps,dt_s,simulated_s,mean_ms_per_step,status,rms_speed_m_s,p95_stretch_percent,torso_p95_stretch_percent,inside_proxy,max_penetration_mm,cpu,build,seed\n";

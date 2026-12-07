@@ -76,12 +76,14 @@ Simulation::Simulation(Body b,int itemIndex,int sizeIndex,bool male,const BodyCo
     if(garment->pants()) draftTrousers();
     else draftPanels();
     const auto& design=*garment;
+    // Easy Wide Pants use an elastic band and a drawstring at the drafted rise.
+    const bool hasElastic=design.elasticWaist() || std::string_view(design.productId)=="470923";
     auto braces=std::move(springs);
     std::set<std::pair<int,int>> edges;
     auto spring=[&](int a,int b,float k,bool surface,float limit) {
         if(a>b) std::swap(a,b);
         if(!edges.emplace(a,b).second) return;
-        const bool waistband=surface && design.elasticWaist() && a/perimeter==b/perimeter &&
+        const bool waistband=surface && hasElastic && a/perimeter==b/perimeter &&
             (design.pants()?b<2*perimeter:a>=(rows-1)*perimeter);
         // A sewn crew-neck band carries tension along the opening.
         if(surface && design.sleeved() && neckband(a) && neckband(b))

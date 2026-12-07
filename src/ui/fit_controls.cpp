@@ -143,7 +143,7 @@ void sizeChart(const Ui& ui) {
                 else ImGui::TextDisabled("—");
             }
         };
-        row(item.bottom()?"Length":"Back length",&GarmentSize::lengthCm);
+        row(item.pants()?"Outseam":item.bottom()?"Length":"Back length",&GarmentSize::lengthCm);
         row("Chest, flat",&GarmentSize::chestFlatCm);
         row("Shoulder span",&GarmentSize::shoulderCm);
         row("Sleeve from back",&GarmentSize::sleeveFromBackCm);

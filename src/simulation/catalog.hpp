@@ -10,7 +10,7 @@ enum class Fabric {
     CrispWoven, LinenBlend, LinenTwill, Silky
 };
 
-enum class Yarn { Jersey, Rib, Mesh, Plain, Twill, Linen, Smooth, LinenTwill };
+enum class Yarn { Jersey, Rib, Mesh, Plain, Twill, Linen, Smooth, LinenTwill, Denim, DenimJersey };
 
 struct FabricPreset {
     const char* name;
@@ -32,8 +32,8 @@ inline constexpr FabricPreset fabricPresets[] = {
     {"SmoothKnit",      .75f,.70f,.075f,.79f,.38f,.085f,.46f,.88f,1.22f,Yarn::Smooth, 475.f,.024f,.68f,.09f},
     {"PerformanceKnit", .76f,.69f,.090f,.75f,.37f,.090f,.47f,.91f,1.17f,Yarn::Jersey, 420.f,.042f,.69f,.09f},
     {"MicroMesh",       .71f,.66f,.060f,.72f,.37f,.093f,.46f,.84f,1.24f,Yarn::Mesh,   340.f,.072f,.73f,.08f},
-    {"Denim",          1.06f,.94f,.32f,1.31f,.41f,.025f,.54f,.99f,1.12f,Yarn::Twill,  295.f,.120f,.88f,.12f},
-    {"DenimJersey",     .89f,.76f,.18f,1.06f,.39f,.078f,.51f,.88f,1.23f,Yarn::Twill,  345.f,.080f,.84f,.12f},
+    {"Denim",          1.06f,.94f,.32f,1.31f,.41f,.025f,.54f,.99f,1.12f,Yarn::Denim,  295.f,.120f,.88f,.12f},
+    {"DenimJersey",     .89f,.76f,.18f,1.06f,.39f,.078f,.51f,.88f,1.23f,Yarn::DenimJersey,  345.f,.080f,.84f,.12f},
     {"StretchWoven",    .95f,.84f,.18f,1.10f,.40f,.050f,.51f,.97f,1.14f,Yarn::Plain,  435.f,.047f,.78f,.08f},
     {"CottonTwill",    1.00f,.87f,.25f,1.16f,.40f,.043f,.52f,.97f,1.12f,Yarn::Twill,  385.f,.072f,.85f,.10f},
     {"CrispWoven",      .97f,.80f,.18f, .96f,.39f,.046f,.50f,.97f,1.10f,Yarn::Plain,  420.f,.048f,.85f,.09f},
@@ -90,11 +90,11 @@ constexpr GarmentSize teeInches(float length,float shoulder,float chest,float sl
 constexpr GarmentSize teeCm(float length,float shoulder,float chest,float sleeveFromBack) {
     return {length,chest,0,0,0,shoulder,sleeveFromBack};
 }
-constexpr GarmentSize pantsCm(float waist,float hips,float thigh,float hem,float inseam) {
-    return {0,0,waist,hips,0,0,0,inseam,thigh,hem};
+constexpr GarmentSize pantsCm(float waist,float hips,float thigh,float hem,float inseam,float outseam=0) {
+    return {outseam,0,waist,hips,0,0,0,inseam,thigh,hem};
 }
-constexpr GarmentSize pantsInches(float waist,float hips,float thigh,float hem,float inseam) {
-    return pantsCm(waist*2.54f,hips*2.54f,thigh*2.54f,hem*2.54f,inseam*2.54f);
+constexpr GarmentSize pantsInches(float waist,float hips,float thigh,float hem,float inseam,float outseam=0) {
+    return pantsCm(waist*2.54f,hips*2.54f,thigh*2.54f,hem*2.54f,inseam*2.54f,outseam*2.54f);
 }
 
 // Use the closest preset to each listing's fabric and construction. Plain jersey uses the default.
@@ -152,7 +152,9 @@ inline constexpr std::array<Item,25> builtInItems = {{
      {pantsInches(27,39,13,8.75f,28.25f),pantsInches(29.25f,41.25f,13.75f,9,28.25f),pantsInches(31.75f,43.75f,14.5f,9.5f,29.25f)}, false, false, Fabric::LinenBlend},
     {"Denim Jersey Shorts", "Blue", Cut::WideTrousers, false, {61/255.f,83/255.f,116/255.f},
      "435870", "https://www.uniqlo.com/us/en/products/E435870-000/00?colorDisplayCode=68",
-     {pantsInches(26.75f,41.25f,14.25f,14.25f,4.25f),pantsInches(29.25f,43.5f,15.25f,15,4.25f),pantsInches(31.5f,45.75f,16,15.75f,4.25f)}, false, false, Fabric::DenimJersey},
+     {pantsInches(26.75f,41.25f,14.25f,14.25f,4.25f,15.75f),
+      pantsInches(29.25f,43.5f,15.25f,15,4.25f,16.25f),
+      pantsInches(31.5f,45.75f,16,15.75f,4.25f,16.75f)}, false, false, Fabric::DenimJersey},
     {"SUPIMA Cotton T-Shirt", "Beige", Cut::Tee, false, {205/255.f,184/255.f,157/255.f},
      "455365", "https://www.uniqlo.com/us/en/products/E455365-001/00?colorDisplayCode=31",
      {teeCm(68,43,51.5f,42),teeCm(71,44.5f,54.5f,44),teeCm(74,46.5f,58.5f,46)}, true, true, Fabric::FineJersey},

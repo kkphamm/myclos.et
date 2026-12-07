@@ -34,7 +34,7 @@ void layerOutfit(Simulation& top,Simulation& bottom) {
             Vec3 limit=bottom.contact.dress(above,clearance,.022f); limit.y=p.y;
             Vec3 dressed=bottom.contact.dress(dot(limit,limit)<dot(p,p)?limit:p,clearance+.0025f,.022f);
             float weight=std::clamp((p.y-hem+footprint+falloff)/falloff,0.f,1.f);
-            p=bottom.contact.project(p+(dressed-p)*(outerPanel*weight),clearance+.0025f);
+            p=bottom.projectCloth(p+(dressed-p)*(outerPanel*weight),clearance+.0025f);
             Vec3 correction=p-before;
             if(dot(correction,correction)>1e-12f) {
                 bottom.previous[i]=p-(before-bottom.previous[i])*.75f;
@@ -64,7 +64,7 @@ void layerOutfit(Simulation& top,Simulation& bottom) {
         if(target<=radius) continue;
         moved=true;
         const Vec3 before=p;
-        p=top.contact.project(top.contact.dress(p+ray*(target-radius),clearance+.002f),clearance+.002f);
+        p=top.projectCloth(top.contact.dress(p+ray*(target-radius),clearance+.002f),clearance+.002f);
         top.previous[i]=p-(before-top.previous[i])*.75f;
     }
     if(moved) top.updateStretch();

@@ -114,6 +114,10 @@ float yarnPattern(vec2 uv, int structure) {
     if(structure==7) {
         return .58*rib(uv.x*.61 - uv.y*.47) + .34*rib(uv.y + .19*rib(uv.y*.37));
     }
+    if(structure==8 || structure==9) { // Break the diagonal into warp and weft rather than continuous stripes.
+        float warp=rib(uv.x);
+        return .67*rib(uv.x*.61-uv.y*.47)*(.56+.44*warp)+.25*warp*rib(uv.y);
+    }
     return .26*rib(uv.x) + .16*rib(uv.y*1.4);
 }
 float fabricDetail(vec3 rest, int structure, float frequency) {
@@ -129,6 +133,15 @@ float fabricDetail(vec3 rest, int structure, float frequency) {
 }
 float stitch(float distance) {
     return 1.-smoothstep(.0006,.0014+fwidth(distance),abs(distance));
+}
+float denimFleck(vec2 p) {
+    // Four stable dye samples, blended and filtered so the mottling does not shimmer.
+    vec2 f=fract(p);
+    f=f*f*(3.-2.*f);
+    vec4 h=fract(dot(floor(p),vec2(.1031,.11369))+vec4(0.,.1031,.11369,.21679));
+    h=fract(h*(h+19.19)*(2.*h));
+    float visible=1.-smoothstep(.25,.65,max(fwidth(p.x),fwidth(p.y)));
+    return (mix(mix(h.x,h.y,f.x),mix(h.z,h.w,f.x),f.y)-.5)*visible;
 }
 void main() {
     if(mode==0) {
@@ -178,10 +191,20 @@ void main() {
         col=t<.5 ? mix(cold,middle,t*2.) : mix(middle,hot,(t-.5)*2.);
         col*=.86+.14*diffuse;
     } else {
-        float grain=fabricDetail(yarn,int(textile.x),textile.y)*textile.z;
+        int structure=int(textile.x);
+        bool denim=structure==8 || structure==9;
+        float grain=fabricDetail(yarn,structure,textile.y)*textile.z;
         float binding=1.-smoothstep(.004,.007,edge);
         float seam=1.-smoothstep(.0004,.0012+fwidth(edge),abs(edge-.007));
         vec3 albedo=pow(fabricColor,vec3(2.2));
+        if(denim) {
+            // Keep the larger dye variation visible when the weave filters out at full-figure scale.
+            float depth=tailoring.y-yarn.y;
+            float fleck=denimFleck(vec2(yarn.x+.61*yarn.z,yarn.y)*210.);
+            float legFade=ellipse(vec2(abs(yarn.x)-.57*tailoring.z,depth-.30),vec2(.56*tailoring.z,.20));
+            float wash=(structure==8 ? .26 : .09)*legFade;
+            albedo=mix(albedo,vec3(.59,.71,.79),wash)*(1.+.23*fleck);
+        }
         float fabricLight=(light+.10)*(1.+grain-.065*binding-.042*seam);
         vec3 irradiance=albedo*fabricLight;
         if(printPlacement.x>0. && yarn.z>.025) {
@@ -223,6 +246,10 @@ void main() {
             if(tailoring.x==2.) {
                 float fly=yarn.x-.018*(1.-smoothstep(.115,.155,depth));
                 seams+=front*stitch(fly)*smoothstep(.032,.04,depth)*(1.-smoothstep(.15,.16,depth));
+                if(denim) {
+                    float hem=smoothstep(.22,.26,depth)*stitch(edge-.013);
+                    col=mix(col,vec3(.71,.74,.73),(.20*hem+.14*min(seams,1.))*(structure==8 ? 1. : .65));
+                }
             } else {
                 // The flap and stitching follow the rest-space side panel as the leg moves.
                 vec2 panel=abs(vec2(yarn.z,depth-.345))-vec2(.059,.076);
@@ -449,17 +476,11 @@ void Renderer::smoothCloth(std::vector<Vec3>& positions,const std::vector<std::a
 }
 
 void Renderer::upload(const Mesh& mesh,const Simulation* sim,const std::vector<float>* trim,
-                      const std::vector<Vec3>* grain,bool smoothed) {
+                      const std::vector<Vec3>* grain) {
     if(mesh.positions.empty() || mesh.triangles.empty()) return;
-    const bool smooth=sim && trim && !smoothed;
-    if(smooth) {
-        smoothedPositions=mesh.positions;
-        smoothCloth(smoothedPositions,mesh.triangles,*trim);
-    }
-    const auto& positions=smooth ? smoothedPositions : mesh.positions;
     vertices.resize(mesh.positions.size());
     for(size_t i=0;i<vertices.size();++i) {
-        vertices[i]={positions[i],{},sim ? sim->stretch[i] : 0.f,
+        vertices[i]={mesh.positions[i],{},sim ? sim->stretch[i] : 0.f,
                      trim ? (*trim)[i] : 0.f,grain ? (*grain)[i] : sim ? sim->restPositions[i] : Vec3{}};
     }
     for(const auto& f:mesh.triangles) {
@@ -523,7 +544,7 @@ const std::vector<float>& Renderer::trimFor(const Simulation& sim) {
     return trim;
 }
 
-void Renderer::drawGarment(const Simulation& sim,const Mesh* corrected) {
+void Renderer::drawGarment(const Simulation& sim,const Mesh& cloth) {
     const auto& trim=trimFor(sim);
     const auto& item=items.at(sim.item);
     const std::string_view product=item.productId;
@@ -545,7 +566,10 @@ void Renderer::drawGarment(const Simulation& sim,const Mesh* corrected) {
                       sim.restPositions.front().y;
     glUniform4f(tailoringLoc,cut,seamY,hipRadiusOrCuff,material.roughness);
     glUniform3f(colorLoc,item.color.x,item.color.y,item.color.z);
-    glUniform4f(textileLoc,float(material.yarn),material.yarnCyclesPerMeter,material.yarnContrast,material.sheen);
+    Yarn yarn=material.yarn;
+    if(product=="452112") yarn=Yarn::Twill; // The stretch-cotton Smart Ankle uses a fine twill face.
+    if(product=="462318") yarn=Yarn::Plain; // Approximate the small dobby weave with a fine over-under pattern.
+    glUniform4f(textileLoc,float(yarn),material.yarnCyclesPerMeter,material.yarnContrast,material.sheen);
     constexpr int frontCollar=lastRing+Simulation::ringSize/4;
     if(product=="488247" || product=="101540172") {
         const bool berkeley=product=="101540172";
@@ -556,35 +580,44 @@ void Renderer::drawGarment(const Simulation& sim,const Mesh* corrected) {
         if(berkeley) glUniform4f(printPlacementLoc,collarY-.105f,.33f,.22f,1.f);
         else glUniform4f(printPlacementLoc,collarY-.085f,.27f,.21f,0.f);
     } else glUniform4f(printPlacementLoc,0.f,0.f,0.f,0.f);
-    upload(corrected ? *corrected : sim.cloth,&sim,&trim,nullptr,corrected!=nullptr);
+    upload(cloth,&sim,&trim);
 }
 
 void Renderer::draw(Target& t,int width,int height,const Mesh& body,float heightCm,
                     const Simulation* selected,const Simulation* other,Camera cam,bool heatmap,
                     const Hair* hair,bool grayBackdrop,float bob) {
     if(width<1 || height<1) return;
-    const Simulation* pants=nullptr;
-    if(cam.walking) {
-        for(const Simulation* sim:{selected,other})
-            if(sim && items[sim->item].pants()) pants=sim;
-        if(pants) {
-            walkingCloth=pants->cloth;
-            smoothCloth(walkingCloth.positions,walkingCloth.triangles,trimFor(*pants));
-            const float hem=pants->limbs().back().center.y;
+    auto prepareCloth=[&](const Simulation* sim,DisplayCloth& display)->Mesh* {
+        if(!sim) return nullptr;
+        Mesh& cloth=display.mesh;
+        const int garmentSize=sim->item*3+sim->size;
+        if(display.garmentSize!=garmentSize || cloth.positions.size()!=sim->cloth.positions.size() ||
+           cloth.triangles.size()!=sim->cloth.triangles.size()) {
+            cloth.triangles=sim->cloth.triangles;
+            display.garmentSize=garmentSize;
+        }
+        cloth.positions=sim->cloth.positions;
+        smoothCloth(cloth.positions,cloth.triangles,trimFor(*sim));
+        if(cam.walking && items[sim->item].pants()) {
+            const float hem=sim->limbs().back().center.y;
             if(hem<.20f) {
                 // Retain the simulated cuff shape where it can rest on the instep.
-                for(size_t i=0;i<walkingCloth.positions.size();++i) {
-                    const float weight=cloth_math::smoothBetween(hem+.12f,hem+.18f,pants->restPositions[i].y);
+                for(size_t i=0;i<cloth.positions.size();++i) {
+                    const float weight=cloth_math::smoothBetween(hem+.12f,hem+.18f,sim->restPositions[i].y);
                     if(weight==1.f) continue;
-                    const Vec3 p=pants->cloth.positions[i];
-                    Vec3& shown=walkingCloth.positions[i];
+                    const Vec3 p=sim->cloth.positions[i];
+                    Vec3& shown=cloth.positions[i];
                     shown={cloth_math::blend(p.x,shown.x,weight),cloth_math::blend(p.y,shown.y,weight),
                            cloth_math::blend(p.z,shown.z,weight)};
                 }
             }
-            separatePosedCloth(body,walkingCloth);
         }
-    }
+        return &cloth;
+    };
+    Mesh* selectedMesh=prepareCloth(selected,displayCloth[0]);
+    Mesh* otherMesh=prepareCloth(other,displayCloth[1]);
+    if(selectedMesh) separatePosedCloth(body,*selectedMesh,otherMesh);
+    else if(otherMesh) separatePosedCloth(body,*otherMesh);
     GLState state;
     if(!t.framebuffer) {
         glGenFramebuffers(1,&t.framebuffer);
@@ -636,8 +669,8 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
     // Keep neighboring shadow samples from shadowing the same sloped cloth surface.
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(2.5f,0.f);
-    if(other) castShadow(other==pants ? walkingCloth : other->cloth);
-    if(selected) castShadow(selected==pants ? walkingCloth : selected->cloth);
+    if(otherMesh) castShadow(*otherMesh);
+    if(selectedMesh) castShadow(*selectedMesh);
     glDisable(GL_POLYGON_OFFSET_FILL);
 
     glBindFramebuffer(GL_FRAMEBUFFER,studio); glBindTexture(GL_TEXTURE_2D,lightDepth);
@@ -711,8 +744,8 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
     }
 
     glUniform1i(modeLoc,heatmap ? 3 : 2);
-    if(other) drawGarment(*other,other==pants ? &walkingCloth : nullptr);
-    if(selected) drawGarment(*selected,selected==pants ? &walkingCloth : nullptr);
+    if(otherMesh) drawGarment(*other,*otherMesh);
+    if(selectedMesh) drawGarment(*selected,*selectedMesh);
     glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER,t.framebuffer);
     glBlitFramebuffer(0,0,width,height,0,0,width,height,GL_COLOR_BUFFER_BIT,GL_NEAREST);

@@ -275,11 +275,15 @@ void checkWalk() {
                            {{0,2,1},{0,1,3},{0,3,2},{1,2,3}}};
     const Vec3 clearPoint{.30f,.03f,0};
     Mesh cuffFixture{{{.02f,.02f,.004f},{.03f,.02f,.004f},{.02f,.03f,-.002f},clearPoint},{{0,1,2}}};
+    Mesh faceFixture{{{-.02f,.005f,.068f},{.047f,-.012f,.068f},{.025f,.042f,.068f}},{{0,1,2}}};
     const BodyTriangles fixtureSurface(skinFixture);
-    separatePosedCloth(skinFixture,cuffFixture);
+    const auto faceHit=fixtureSurface.inspect(faceFixture);
+    if(!faceHit.pairs || faceHit.inside) throw std::runtime_error("face-only contact fixture did not cross the skin");
+    separatePosedCloth(skinFixture,cuffFixture,&faceFixture);
     const auto contact=fixtureSurface.inspect(cuffFixture);
+    const auto repairedFace=fixtureSurface.inspect(faceFixture);
     const Vec3 untouched=cuffFixture.positions.back();
-    if(contact.pairs || contact.inside || untouched.x!=clearPoint.x ||
+    if(contact.pairs || contact.inside || repairedFace.pairs || repairedFace.inside || untouched.x!=clearPoint.x ||
        untouched.y!=clearPoint.y || untouched.z!=clearPoint.z)
         throw std::runtime_error("posed cloth contact did not separate the cuff from the skin");
 

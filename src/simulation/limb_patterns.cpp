@@ -100,7 +100,7 @@ void Simulation::draftTrousers() {
                              (wide?.251f:.227f)+.14f*(hip-waist);
     const float crotchY=waistY-rise;
     const float legDepth=wide?.86f:(jogger?.98f:1.03f);
-    constexpr float hipDepth=.74f;
+    constexpr float hipDepth=.74f, hipDrop=.13f;
     const float hipUnit=ellipsePerimeter(n,hipDepth);
     std::array<Vec3,legCols> profile{};
     for(int k=0;k<legCols;++k) {
@@ -131,7 +131,7 @@ void Simulation::draftTrousers() {
             float t=std::min(1.f,float(row)/hipRow);
             float radius=(waist+(hip-waist)*t*(2-t))/hipUnit;
             const float rearRise=.020f*std::max(0.f,-std::sin(a));
-            Vec3 p{-radius*std::cos(a),waistY-.13f*t+rearRise,hipDepth*radius*std::sin(a)};
+            Vec3 p{-radius*std::cos(a),waistY-hipDrop*t+rearRise,hipDepth*radius*std::sin(a)};
             if(row>hipRow) {
                 const float s=float(row-hipRow)/(forkRow-hipRow);
                 const Vec3 crotch=fork(c);
@@ -171,6 +171,42 @@ void Simulation::draftTrousers() {
             for(Vec3 v:profile) points.push_back(center+Vec3{side*rx*v.x,0,rx*v.z});
             extendBand(opening,points,side,center);
         }
+    }
+    if(d.lengthCm<=0) return;
+
+    // Fit the published side tape by changing the rise alone, preserving hip and leg dimensions.
+    const float outseam=.01f*d.lengthCm;
+    float fixedLength=0;
+    for(int row=1;row<=hipRow;++row)
+        fixedLength+=length(cloth.positions[row*n]-cloth.positions[(row-1)*n]);
+    Vec3 previousSide=cloth.positions[forkRow*n];
+    for(int i=0;i<legRows;++i) {
+        const Vec3 next=cloth.positions[limbBands[i].first+legCols/2];
+        fixedLength+=length(next-previousSide);
+        previousSide=next;
+    }
+    float low=hipDrop,high=outseam;
+    for(int pass=0;pass<20;++pass) {
+        const float targetRise=(low+high)*.5f;
+        float sideLength=fixedLength;
+        Vec3 previous=cloth.positions[hipRow*n];
+        for(int row=hipRow+1;row<=forkRow;++row) {
+            Vec3 p=cloth.positions[row*n];
+            p.y+=(rise-targetRise)*float(row-hipRow)/(forkRow-hipRow);
+            sideLength+=length(p-previous);
+            previous=p;
+        }
+        if(sideLength<outseam) low=targetRise; else high=targetRise;
+    }
+    const float shift=rise-(low+high)*.5f;
+    for(int row=hipRow+1;row<=forkRow;++row) {
+        const float offset=shift*float(row-hipRow)/(forkRow-hipRow);
+        const int count=row==forkRow?n-1:n;
+        for(int c=0;c<count;++c) cloth.positions[row*n+c].y+=offset;
+    }
+    for(auto& band:limbBands) {
+        band.center.y+=shift;
+        for(int j=0;j<band.count;++j) cloth.positions[band.first+j].y+=shift;
     }
 }
 } // namespace closet

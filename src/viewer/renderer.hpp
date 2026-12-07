@@ -25,6 +25,7 @@ public:
     void release(Target&);
 private:
     struct Vertex { Vec3 p,n; float elongation, trim; Vec3 grain; };
+    struct DisplayCloth { Mesh mesh; int garmentSize=-1; };
     std::vector<std::vector<float>> boundaries;
     std::vector<Vertex> vertices;
     unsigned program=0, vao=0, backgroundVao=0, vbo=0, ebo=0;
@@ -35,12 +36,10 @@ private:
     int modeLoc, cameraLoc, basisLoc, scaleLoc, focusLoc, colorLoc, footLoc, tailoringLoc, textileLoc, printPlacementLoc;
     int grayBackdropLoc;
     std::vector<Vec3> smoothSum; std::vector<float> smoothCount; // scratch for cloth smoothing
-    std::vector<Vec3> smoothedPositions;
-    Mesh walkingCloth;
+    std::array<DisplayCloth,2> displayCloth;
     const std::vector<float>& trimFor(const Simulation&);
     void smoothCloth(std::vector<Vec3>&, const std::vector<std::array<int,3>>&, const std::vector<float>&);
-    void upload(const Mesh&, const Simulation*, const std::vector<float>*, const std::vector<Vec3>* grain=nullptr,
-                bool smoothed=false);
-    void drawGarment(const Simulation&, const Mesh* corrected);
+    void upload(const Mesh&, const Simulation*, const std::vector<float>*, const std::vector<Vec3>* grain=nullptr);
+    void drawGarment(const Simulation&, const Mesh&);
 };
 }
