@@ -74,7 +74,7 @@ void home(Ui& ui,unsigned texture) {
 
     tracked(dl,{x+3,y},mono,11,muted,"CS184  ·  FALL 2026  ·  FINAL PROJECT",1.6f);
     y+=26;
-    label(dl,{x,y},serif,titleSize,wine,"myclos.et");
+    label(dl,{x,y},titleSerif,titleSize,wine,"myclos.et");
     y+=titleSize*.98f;
     label(dl,{x+2,y},italic,titleSize*.42f,wine,"a playable virtual closet");
     y+=titleSize*.42f+22;

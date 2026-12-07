@@ -120,7 +120,7 @@ void unitToggle(Ui& ui,const char* id,float right,float y) {
     ImGui::PopID();
 }
 
-void sizeChart(const Ui& ui) {
+[[maybe_unused]] void sizeChart(const Ui& ui) {
     const auto& item=items[ui.item()];
     gap(2);
     section(item.bottom()?"FINISHED BOTTOM":"FINISHED TOP");
@@ -175,7 +175,7 @@ void inspector(Ui& ui,float x,float width,float height) {
     outfitRow(ui,0);
     gap(10);
     outfitRow(ui,1);
-    if(!ui.store && ui.item()>=0) sizeChart(ui);
+    // if(!ui.store && ui.item()>=0) sizeChart(ui);
     rule();
     section("FITTING MODEL");
     const float half=(ImGui::GetContentRegionAvail().x-5)/2;

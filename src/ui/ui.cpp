@@ -7,7 +7,7 @@
 #endif
 
 namespace closet::ui_detail {
-ImFont *sans, *bold, *serif, *italic, *mono, *buttonFont;
+ImFont *sans, *bold, *serif, *titleSerif, *italic, *mono, *buttonFont;
 
 namespace {
 const unsigned char instrumentSans[]={
@@ -142,12 +142,17 @@ void initStyle() {
     auto& io=ImGui::GetIO();
     io.ConfigFlags|=ImGuiConfigFlags_NavEnableKeyboard; io.IniFilename=nullptr;
     io.FontGlobalScale=.5f;
-    auto load=[&](const std::filesystem::path& path,int face,float size) {
-        ImFontConfig config; config.FontNo=face;
+    auto load=[&](const std::filesystem::path& path,int face,float size,const ImWchar* ranges=nullptr) {
+        ImFontConfig config; config.FontNo=face; config.GlyphRanges=ranges;
         if(std::filesystem::is_regular_file(path))
             if(ImFont* font=io.Fonts->AddFontFromFileTTF(path.u8string().c_str(),2*size,&config)) return font;
         config.FontNo=0; config.SizePixels=2*size; return io.Fonts->AddFontDefault(&config);
     };
+    // The home-page masthead is drawn far larger than the 40 px serif, so bake its few glyphs at full size.
+    static ImVector<ImWchar> titleGlyphs;
+    {
+        ImFontGlyphRangesBuilder builder; builder.AddText("myclos.et"); builder.BuildRanges(&titleGlyphs);
+    }
 #ifdef _WIN32
     wchar_t windowsDir[MAX_PATH];
     const auto length=GetWindowsDirectoryW(windowsDir,MAX_PATH);
@@ -155,12 +160,14 @@ void initStyle() {
         ? std::filesystem::path(windowsDir)/"Fonts" : std::filesystem::path{};
     bold=load(fonts/"segoeuib.ttf",0,17);
     serif=load(fonts/"georgia.ttf",0,40);
+    titleSerif=load(fonts/"georgia.ttf",0,104,titleGlyphs.Data);
     italic=load(fonts/"georgiai.ttf",0,40);
     mono=load(fonts/"consola.ttf",0,12);
     buttonFont=load(fonts/"segoeuib.ttf",0,13);
 #else
     bold=load("/System/Library/Fonts/Avenir Next.ttc",2,17);
     serif=load("/System/Library/Fonts/Supplemental/Baskerville.ttc",0,40);
+    titleSerif=load("/System/Library/Fonts/Supplemental/Baskerville.ttc",0,104,titleGlyphs.Data);
     italic=load("/System/Library/Fonts/Supplemental/Baskerville.ttc",2,40);
     mono=load("/System/Library/Fonts/Menlo.ttc",0,12);
     buttonFont=load("/System/Library/Fonts/Avenir Next.ttc",2,13);

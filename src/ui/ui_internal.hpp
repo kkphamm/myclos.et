@@ -12,7 +12,7 @@ constexpr ImU32 pale=IM_COL32(244,235,239,255), tint=IM_COL32(232,215,224,255);
 constexpr ImU32 line=IM_COL32(218,208,209,255);
 constexpr ImU32 paper=IM_COL32(255,253,250,255), white=IM_COL32_WHITE;
 constexpr ImU32 stripe=IM_COL32(83,43,64,18), shadow=IM_COL32(53,30,44,30);
-extern ImFont *sans, *bold, *serif, *italic, *mono, *buttonFont;
+extern ImFont *sans, *bold, *serif, *titleSerif, *italic, *mono, *buttonFont;
 constexpr float corner=5, buttonText=13;
 inline constexpr const char* sizes[]={"S","M","L"};
 

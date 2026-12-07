@@ -638,7 +638,9 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
     }
     glBindFramebuffer(GL_FRAMEBUFFER,studio);
     if(width!=studioWidth || height!=studioHeight) {
-        const int samples=(int64_t(width)*height>2000000) ? 4 : 8; // smooth cloth silhouettes even full-screen
+        GLint maxSamples=4;
+        glGetIntegerv(GL_MAX_SAMPLES,&maxSamples);
+        const int samples=std::min<int>((int64_t(width)*height>2000000) ? 4 : 8,maxSamples); // smooth cloth silhouettes even full-screen
         glBindRenderbuffer(GL_RENDERBUFFER,studioColor);
         glRenderbufferStorageMultisample(GL_RENDERBUFFER,samples,GL_RGBA8,width,height);
         glFramebufferRenderbuffer(GL_FRAMEBUFFER,GL_COLOR_ATTACHMENT0,GL_RENDERBUFFER,studioColor);
