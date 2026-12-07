@@ -38,9 +38,9 @@
             <p>UC Berkeley CS184 · Fall 2026 Final Report</p>
             <p>Kenny Pham, Aiden Solomon, Jeslyn Nguyen, Junehee Lee</p>
             <nav class="deliverable-links" aria-label="Final deliverables">
-              <a href="https://kkphamm.github.io/myclos.et/">Report website</a>
-              <span>Final slides pending</span>
-              <span>Final team video pending</span>
+              <a href="https://kkphamm.github.io/myclos.et/">Webpage</a>
+              <span>Final Video</span>
+              <span>Final Slides</span>
               <a href="evidence/final-current/showcase.gif">Showcase GIF</a>
             </nav>
           </div>
@@ -69,7 +69,7 @@
             <div class="start-plate"><img src="evidence/starting-point/demo1-tee.webp" width="600" height="800" alt="The Demo 1 prototype fitting a purple crew neck tee and ankle pants on a gray mannequin." loading="lazy"><span>2 · Code we started from</span></div>
             <div class="start-plate"><img src="evidence/final-current/hero-crew-and-denim.webp" width="600" height="800" alt="The final app: a Blender Studio fitting model in a peach crew neck tee and denim shorts." loading="lazy"><span>3 · Final output</span></div>
           </div>
-          <figcaption><strong>Figure 0.</strong> (1) <a href="https://cs184.eecs.berkeley.edu/fa26/hw/hw4/">HW4 ClothSim</a>: one square sheet, masses and springs, Verlet integration, and collisions with a sphere and plane. (2) Our <a href="https://github.com/kkphamm/myclos.et/tree/2f8bf8a">Demo 1 prototype</a> (commit 2f8bf8a, November 18), an AI-assisted first build that applied those ideas to garments on a gray mannequin. (3) The final app on December 6, after 68 team commits.</figcaption>
+          <figcaption><strong>Figure 0.</strong> (1) <a href="https://cs184.eecs.berkeley.edu/fa26/hw/hw4/">HW4 ClothSim</a>: one square sheet, masses and springs, Verlet integration, and collisions with a sphere and plane. (2) Our <a href="https://github.com/kkphamm/myclos.et/tree/2f8bf8a">Demo 1 prototype</a> (commit 2f8bf8a, November 18), an AI-assisted first build that applied those ideas to garments on a gray mannequin. (3) The final app on December 7, after 75 team commits.</figcaption>
         </figure>
 
         <table class="start-table">
@@ -95,7 +95,7 @@
 
         <h3>From measurements to meshes</h3>
         <p>Each A-pose figure has three presets. Height scales the vertical proportions. Girth adjustments blend through neighboring cross-sections, and shoulder edits spread across the collar. The deformed skin also supplies the tape measurements and body contact geometry.</p>
-        <p>Front and back garment panels share seam particles. Each size has its own rest dimensions. The chest ring uses twice the published flat width. Sleeves attach to armholes, and trousers split at a shared crotch into separately drafted inseams. The app can import compatible UNIQLO crew-neck size charts or accept the measurements manually. The Berkeley sweatshirt combines published body dimensions with estimated sleeve lengths.</p>
+        <p>Front and back garment panels share seam particles. Each size has its own rest dimensions. The chest ring uses twice the published flat width. Sleeves attach to armholes, and trousers split at a shared crotch into separately drafted inseams. The app can import compatible UNIQLO crew-neck size charts or accept the measurements manually. The Berkeley sweatshirt combines published body dimensions with estimated sleeve lengths. Elastic waistbands never cinch below their chart size.</p>
 
         <h3>Drape, contact, and motion</h3>
         <p>Structural, shear, and bending springs apply Hooke forces to equal-mass particles. We use damped Verlet integration at 120 Hz and five correction passes per step. Following Provot, each pass limits spring strain. Tension-only tethers carry fabric weight to straps and waistbands. Wind loads triangles by orientation and adds repeatable gusts. The stretch overlay averages positive surface-edge elongation at each vertex on a shared 0–30% scale.</p>
@@ -172,7 +172,7 @@
     <section class="shell chapter evaluation" id="evaluation" aria-labelledby="evaluation-title">
       <h2 id="evaluation-title">Controlled evaluation</h2>
       <div class="evaluation-body">
-        <p>We tested a macOS Release build on an Apple M5 Pro. The fit benchmark uses the same test garment and arm pose with wind off. Settling requires half a simulated second below 1 cm/s RMS cloth speed, with a six-second cap. Timings come from single runs under concurrent machine load.</p>
+        <p>We tested a macOS Release build on an Apple M5 Pro. A <a href="evidence/evaluation/final-code/">rerun on the final code</a> (commit 4d69bfc, Apple M3) reproduced every stretch, settling, crossing, and field value exactly; timings below are from the M5 Pro. The fit benchmark uses the same test garment and arm pose with wind off. Settling requires half a simulated second below 1 cm/s RMS cloth speed, with a six-second cap. Timings come from single runs under concurrent machine load.</p>
         <div class="evaluation-grid">
           <figure>
             <table class="fit-table">
