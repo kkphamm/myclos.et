@@ -194,7 +194,7 @@ void Simulation::draftPanels() {
     constexpr float waistHeight=.610f;
     const float panelDepth=oversized?.57f:(tee?.66f:.72f);
     const float ellipse=ellipsePerimeter(perimeter,panelDepth);
-    const float neckHalf=oversized?.085f:.080f;
+    const float neckHalf=oversized?.080f:.075f;
     const float stature=.01f*body.height;
     const float hps=contact.shoulderHeight(stature*.045f,-.025f,stature*.88f,stature*.845f);
     const float offset=supportOffset(body,contact);
@@ -324,12 +324,13 @@ void Simulation::draftPanels() {
             } else if(k<=inner) {
                 float t=(k-outer)/(inner-outer);
                 rim={side*(shoulderX+(neckHalf-shoulderX)*t),shoulderY+(neckY-shoulderY)*t,
-                     front*blend(.050f,.032f,t)};
+                     front*blend(.050f,.018f,t)};
             } else {
                 float t=(k-inner)/(halfCols*.5f-inner);
                 const float arc=std::sqrt(std::max(0.f,1.f-(1-t)*(1-t)));
-                rim={side*neckHalf*(1-t),neckY-(front>0?(oversized?.037f:.052f):.008f)*arc,
-                     front*(.032f+(front>0?.070f:.034f)*arc)};
+                // Draft the crew opening at the neck base before the cloth takes load.
+                rim={side*neckHalf*(1-t),neckY-(front>0?.024f:.006f)*arc,
+                     front*(.018f+(front>0?.054f:.029f)*arc)};
             }
             float ratio=float(row-bustRow)/(rows-bustRow);
             Vec3 chest=cloth.positions[id(bustRow,c)];
@@ -446,6 +447,17 @@ void Simulation::draftPanels() {
         }
         if(r>=slitTop || c+1!=backColumn)
             bendBrace(panelVertex(r,c,c),panelVertex(r,c+2,c));
+    }
+    if(tee && fabric->ksBend>=.20f) {
+        // Lecture 25: short chords barely shorten in a broad fold. Use longer bend braces
+        // across the jersey yoke and through the body of a stiffer denim tee.
+        constexpr int span=4*detail;
+        const bool stiff=fabric->ksBend>.20f;
+        const int firstRow=stiff?0:rows-8*detail;
+        for(int r=firstRow;r<=rows;r+=detail) for(int c=0;c<perimeter;c+=detail) {
+            if(r+span<=rows) brace(id(r,c),id(r+span,c),.65f,stiff?.004f:.008f);
+            brace(id(r,c),id(r,c+span),.65f,stiff?.004f:.008f);
+        }
     }
 }
 } // namespace closet
