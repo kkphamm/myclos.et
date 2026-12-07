@@ -21,6 +21,7 @@ struct Ui {
         slot=worn[1-which]>=0 ? 1-which : which;
     }
     bool store=false, heatmap=false, wind=false, wireframe=false, turntable=false, hair=true;
+    bool demo=false;
     bool mensCollection=false, masculine=false, inches=false;
     struct LinkImport {
         char url[1024]{}, name[128]{}, chart[1024]{};
@@ -47,7 +48,7 @@ struct Ui {
     bool home=true; // the landing page shown at launch
 };
 void initStyle();
-std::array<int,2> sceneSize(float displayWidth, float displayHeight);
+std::array<int,2> sceneSize(float displayWidth, float displayHeight, bool demo);
 std::array<int,2> homeSceneSize(float displayWidth, float displayHeight);
 void drawUi(Ui&, unsigned sceneTexture, const std::vector<unsigned>& thumbs);
 }

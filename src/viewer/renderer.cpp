@@ -75,6 +75,7 @@ uniform vec4 fabric, footShadow[2];
 uniform vec4 tailoring; // Cut, rest seam height, rest hip radius and tee sheen.
 uniform vec2 scale;
 uniform float focus;
+uniform bool grayBackdrop;
 out vec4 outColor;
 float ellipse(vec2 p, vec2 radii) {
     vec2 v=p/radii;
@@ -89,10 +90,13 @@ float stitch(float distance) {
 }
 void main() {
     if(mode==0) {
-        vec3 floorTone=vec3(.810,.756,.750), wallTone=vec3(.863,.804,.800);
-        vec3 sky=mix(floorTone,wallTone,smoothstep(-.92,.45,screen.y));
-        float softbox=ellipse(screen-vec2(-.20,.35),vec2(1.10,1.04));
-        sky=mix(sky,vec3(.943,.908,.890),softbox);
+        vec3 sky=vec3(190./255.);
+        if(!grayBackdrop) {
+            vec3 floorTone=vec3(.810,.756,.750), wallTone=vec3(.863,.804,.800);
+            sky=mix(floorTone,wallTone,smoothstep(-.92,.45,screen.y));
+            float softbox=ellipse(screen-vec2(-.20,.35),vec2(1.10,1.04));
+            sky=mix(sky,vec3(.943,.908,.890),softbox);
+        }
         vec2 floorPos=screen*scale+vec2(0.,focus*sqrt(1.-eye.y*eye.y));
         float shadow=.12*ellipse(floorPos-vec2(.055,-.007),vec2(.38,.040));
         for(int i=0;i<2;++i)
@@ -287,6 +291,7 @@ Renderer::Renderer() {
     tailoringLoc=glGetUniformLocation(program,"tailoring");
     printTopLoc=glGetUniformLocation(program,"printTop");
     footLoc=glGetUniformLocation(program,"footShadow[0]");
+    grayBackdropLoc=glGetUniformLocation(program,"grayBackdrop");
     glUseProgram(program);
     glUniform1i(glGetUniformLocation(program,"shirtPrint"),1);
     int printWidth=0,printHeight=0,channels=0;
@@ -426,7 +431,7 @@ void Renderer::drawGarment(const Simulation& sim) {
 
 void Renderer::draw(Target& t,int width,int height,const Mesh& body,float heightCm,
                     const Simulation* selected,const Simulation* other,Camera cam,bool heatmap,
-                    const Hair* hair) {
+                    const Hair* hair,bool grayBackdrop) {
     if(width<1 || height<1) return;
     GLState state;
     if(!t.framebuffer) {
@@ -527,6 +532,7 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
     glUniform2f(scaleLoc,scaleY*aspect,scaleY);
     glUniform1f(focusLoc,focus);
     glUniform1i(modeLoc,0);
+    glUniform1i(grayBackdropLoc,grayBackdrop);
     glDrawArrays(GL_TRIANGLES,0,3);
     glBindVertexArray(vao); glBindBuffer(GL_ARRAY_BUFFER,vbo);
     glEnable(GL_DEPTH_TEST); glDepthFunc(GL_LEQUAL);

@@ -162,8 +162,10 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
         if(ui.store) accumulator=0;
         while(accumulator>=stepDt){
             // One gust clock drives both layers so the top and bottom move together.
-            const Gust gust=windGust(windClock,ui.strength,ui.direction);
-            for(auto& sim:outfit) if(sim) sim->step(stepDt,ui.wind?gust.strength:0,gust.direction);
+            const float strength=ui.demo ? 1.3f*ui.strength : ui.strength;
+            const float direction=ui.demo ? ui.direction+float(.5*windClock) : ui.direction;
+            const Gust gust=windGust(windClock,strength,direction);
+            for(auto& sim:outfit) if(sim) sim->step(stepDt,(ui.demo || ui.wind)?gust.strength:0,gust.direction);
             windClock+=stepDt;
             if(outfit[0] && outfit[1]) layerOutfit(*outfit[0],*outfit[1]);
             accumulator-=stepDt;
@@ -172,12 +174,13 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
         ImGui_ImplOpenGL3_NewFrame(); ImGui_ImplGlfw_NewFrame(); ImGui::NewFrame();
         const auto& io=ImGui::GetIO();
         if((ui.home || !ui.store) && io.DisplaySize.x>0 && io.DisplaySize.y>0){
-            auto size=ui.home ? homeSceneSize(io.DisplaySize.x,io.DisplaySize.y) : sceneSize(io.DisplaySize.x,io.DisplaySize.y);
+            auto size=ui.home ? homeSceneSize(io.DisplaySize.x,io.DisplaySize.y)
+                              : sceneSize(io.DisplaySize.x,io.DisplaySize.y,ui.demo);
             auto layer=[&](int slot) -> const Simulation* { return outfit[slot] ? &*outfit[slot] : nullptr; };
             renderer.draw(scene,std::max(1,int(size[0]*io.DisplayFramebufferScale.x)),
                            std::max(1,int(size[1]*io.DisplayFramebufferScale.y)),
                            form.display,body.height,layer(ui.slot),layer(1-ui.slot),{ui.yaw,ui.pitch,ui.zoom,false,ui.wireframe},ui.heatmap,
-                           ui.hair ? &form.hair : nullptr);
+                           ui.hair ? &form.hair : nullptr,ui.demo);
         }
         drawUi(ui,scene.texture,thumbs);
         ImGui::Render();

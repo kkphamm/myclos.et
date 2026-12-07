@@ -183,11 +183,12 @@ void CaptureReplay::applyControls(Ui& ui) const {
     if(stage==11){ui.wear(10); ui.yaw=2.75f;}
     if(stage==12){ui.wear(3); ui.remove(0); ui.yaw=.30f;}
     if(stage==13){ui.wear(8); ui.wear(6); ui.body.armAngle=maximumBody.armAngle;}
+    if(stage==14){ui.demo=true; ui.store=false;}
 }
 
 bool CaptureReplay::saveIfReady(bool previewsReady,int width,int height) {
     if(directory.empty() || ++renderedFrames<14 || !previewsReady) return false;
-    const char* names[]={"try-on","waist-edit","stretch","store","skirt","store-warm","mens-closet","mens-try-on","pants-only","empty-outfit","oversized-outfit","jogger-outfit","skirt-only","arm-lift"};
+    const char* names[]={"try-on","waist-edit","stretch","store","skirt","store-warm","mens-closet","mens-try-on","pants-only","empty-outfit","oversized-outfit","jogger-outfit","skirt-only","arm-lift","demo"};
     const auto path=directory/(std::string(names[stage])+".png");
     saveFrame(path,width,height);
     std::cout<<"Captured "<<path.string()<<" ("<<width<<"x"<<height<<")\n";
