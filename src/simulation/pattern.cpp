@@ -227,15 +227,6 @@ void Simulation::draftPanels() {
     const float neckY=hps-offset;
     const float sleeveUnderarm=(oversized?.691f:.702f)*stature-offset;
     constexpr float innerCap=.009f,outerCap=.024f;
-    float shoulderX=0,shoulderY=0;
-    if(tee) {
-        // The shoulder tape crosses the neck and follows the sloped seam out to each sleeve.
-        const float halfSpan=.005f*dims.shoulderCm, drop=halfSpan-.205f;
-        const float run=.114f+.40f*drop, fall=.066f+.9165f*drop;
-        const float scale=(halfSpan-neckHalf)/std::hypot(run,fall);
-        shoulderX=neckHalf+run*scale;
-        shoulderY=neckY+innerCap-fall*scale-outerCap;
-    }
     const std::string_view product=design.productId;
     const bool ribbed=product=="427391";
     const bool racerback=product=="433735";
@@ -243,6 +234,39 @@ void Simulation::draftPanels() {
     const bool straightCrew=product=="422992" || product=="435193";
     const int outer=(ribbed || dryTank ? 4 : 5)*detail;
     const int inner=(tee?11:8)*detail;
+    const auto fittedCrown=[&](float x,float z,float crown,float seamX) {
+        const float fit=smoothBetween(0,.045f,seamX-std::abs(x));
+        if(fit==0) return crown;
+        const float seat=teeShoulderAnchor({x,crown+offset,z}).y;
+        return blend(crown,seat-offset,fit);
+    };
+    float shoulderX=0,shoulderY=0;
+    if(tee) {
+        // Grade along the curved shoulder seam after fitting its crown to the wearer.
+        const float halfSpan=.005f*dims.shoulderCm, drop=halfSpan-.205f;
+        const float run=.114f+.40f*drop, fall=.066f+.9165f*drop;
+        float scale=(halfSpan-neckHalf)/std::hypot(run,fall);
+        if(design.tee()) {
+            float low=0,high=(halfSpan-neckHalf)/run;
+            const int seamSteps=inner-outer;
+            for(int pass=0;pass<18;++pass) {
+                scale=(low+high)*.5f;
+                const float seamX=neckHalf+run*scale;
+                Vec3 previous{neckHalf,fittedCrown(neckHalf,0,neckY+innerCap,seamX),0};
+                float tape=neckHalf;
+                for(int step=1;step<=seamSteps;++step) {
+                    const float t=float(step)/seamSteps;
+                    const float x=blend(neckHalf,seamX,t), crown=neckY+innerCap-t*fall*scale;
+                    const Vec3 next{x,fittedCrown(x,0,crown,seamX),0};
+                    tape+=length(next-previous);
+                    previous=next;
+                }
+                if(tape<halfSpan) low=scale; else high=scale;
+            }
+        }
+        shoulderX=neckHalf+run*scale;
+        shoulderY=neckY+innerCap-fall*scale-outerCap;
+    }
     const float shoulder=neckY/patternHeight;
     const float frontTop=shoulder-(dryTank?.145f:racerback?.155f:ribbed?.157f:.151f)/patternHeight;
     const float backTop=shoulder-(dryTank?.065f:racerback?.076f:.092f)/patternHeight;
@@ -430,14 +454,8 @@ void Simulation::draftPanels() {
                     // A strap is drafted at the height where its anchors will rest, so it lies flat on the shoulder.
                     const float crown=tee ? mid.y+innerCap+(outerCap-innerCap)*outwards
                                           : shoulderSeat({mid.x+std::copysign(.002f*(body.shoulder-40.f),mid.x),0,mid.z})-offset;
-                    const float rise=std::sin(pi*t);
-                    p.y+=(crown-mid.y)*rise;
-                    if(design.tee()) {
-                        // Match the drafted crown to the anchor height and fade toward the sleeve.
-                        const float fit=smoothBetween(0,.045f,shoulderX-std::abs(mid.x));
-                        const float seat=teeShoulderAnchor({mid.x,crown+offset,mid.z}).y;
-                        p.y+=(seat-offset-crown)*rise*fit;
-                    }
+                    const float peak=design.tee()?fittedCrown(std::abs(mid.x),mid.z,crown,shoulderX):crown;
+                    p.y+=(peak-mid.y)*std::sin(pi*t);
                     bridge[j][k]=int(cloth.positions.size()); cloth.positions.push_back(p);
                     // A tank strap rests on the shoulder across its whole width. A tee hangs from its seam line.
                     if(tee ? j==across/2 && std::abs(p.x)<.165f : true) anchorIndices.push_back(bridge[j][k]);
