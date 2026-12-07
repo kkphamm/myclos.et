@@ -48,8 +48,9 @@ void Simulation::addSleeve(std::vector<int> hole,int side) {
     // Pitch the cuff with the hanging arm while preserving the outer sleeve tape.
     const float tilt=.50f*radius;
     cuff.y=shoulder.y-std::sqrt(std::max(0.f,sleeve*sleeve-dx*dx-dz*dz))-tilt;
-    for(int r=1;r<=9;++r) {
-        float t=r/9.f;
+    constexpr int sleeveRows=9*detail;
+    for(int r=1;r<=sleeveRows;++r) {
+        float t=float(r)/sleeveRows;
         Vec3 center=origin*(1-t)+cuff*t;
         std::vector<Vec3> ring;
         for(int k=0;k<n;++k) {
@@ -64,12 +65,12 @@ void Simulation::addSleeve(std::vector<int> hole,int side) {
 void Simulation::draftTrousers() {
     const auto& design=*garment;
     const auto& d=design.sizes[size];
-    constexpr int n=ringSize,legCols=n/2, hipRow=trouserHipRow, forkRow=11;
+    constexpr int n=ringSize,legCols=n/2, hipRow=trouserHipRow, forkRow=11*detail;
     const float waist=.01f*d.waistCircCm, hip=.01f*d.hipCircCm;
     const float thigh=.02f*d.thighFlatCm, inseam=.01f*d.inseamCm;
     // shortcut: use a straight leg for unpublished cuff widths until an actual hem tape is available.
     const float cuff=d.hemFlatCm>0?.02f*d.hemFlatCm:thigh;
-    const int legRows=std::clamp(int(std::ceil(inseam/.02f)),4,27);
+    const int legRows=std::clamp(int(std::ceil(inseam*detail/.02f)),4*detail,27*detail);
     const float waistY=1.70f*design.supportFraction();
     // These charts omit rise. Draft it from the hip ease and hold it fixed when the wearer changes.
     const bool wide=design.cut==Cut::WideTrousers, jogger=design.cut==Cut::Joggers;

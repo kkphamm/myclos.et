@@ -97,18 +97,20 @@ void linkImport(Ui& ui) {
 
 void store(Ui& ui,const std::vector<unsigned>& thumbs,float width,float height) {
     auto* dl=ImGui::GetWindowDrawList();
-    const float margin=std::clamp(width*.031f,20.f,40.f),gutter=16,caption=55;
+    const float margin=std::clamp(width*.031f,20.f,40.f),gutter=18,caption=0;
     const int columns=ui.mensCollection && width>=780 ? 3 : 2;
     const float maxImageH=(height-91-margin-gutter)*.5f-caption;
     const float cardW=std::min((width-2*margin-(columns-1)*gutter)/columns,maxImageH*880.f/500.f);
     const float imageH=std::min(cardW*.72f,maxImageH);
     const float left=(width-columns*cardW-(columns-1)*gutter)*.5f,right=width-left;
-    label(dl,{left,header+13},serif,38,ink,"The closet");
-    ImGui::SetCursorScreenPos({right-148,header+25});
+    stripes(dl,{0,header},{width,header+91});
+    dl->AddLine({0,header+90},{width,header+90},line);
+    label(dl,{left,header+6},serif,48,wine,"the closet");
+    ImGui::SetCursorScreenPos({right-148,header+20});
     ImGui::PushID("collection");
-    if(choice("Women",!ui.mensCollection,77)) ui.mensCollection=false;
+    if(choice("Women",!ui.mensCollection,77,26)) ui.mensCollection=false;
     ImGui::SameLine(0,4);
-    if(choice("Men",ui.mensCollection,67)) ui.mensCollection=true;
+    if(choice("Men",ui.mensCollection,67,26)) ui.mensCollection=true;
     ImGui::PopID();
     int count=0,ready=0;
     for(size_t i=0;i<items.size();++i) if(items[i].mens==ui.mensCollection) {
@@ -118,9 +120,9 @@ void store(Ui& ui,const std::vector<unsigned>& thumbs,float width,float height) 
     if(ready<count) std::snprintf(status,sizeof(status),"Draping previews  ·  %d of %d ready",ready,count);
     else std::snprintf(status,sizeof(status),"%s  ·  %d styles  ·  Tops %s / Bottoms %s",ui.mensCollection?"Menswear":"Womenswear",count,
                        sizes[ui.garmentSizes[0]],sizes[ui.garmentSizes[1]]);
-    label(dl,{left+1,header+60},sans,14,muted,status);
+    tracked(dl,{left+2,header+64},mono,10,wine,upper(status).c_str(),1.4f);
     ImGui::SetCursorScreenPos({right-108,header+54});
-    if(ImGui::Button("Import link",{108,0})) ImGui::OpenPopup("Import a UNIQLO link");
+    if(choice("Import link",false,108,26)) ImGui::OpenPopup("Import a UNIQLO link");
     ImGui::SetCursorScreenPos({0,header+91});
     ImGui::BeginChild(ui.mensCollection?"Menswear gallery":"Womenswear gallery",{width,height-91});
     dl=ImGui::GetWindowDrawList();
@@ -135,9 +137,9 @@ void store(Ui& ui,const std::vector<unsigned>& thumbs,float width,float height) 
         if(available) {
             // Crop the wider virtual contact sheet to the card without changing the garment's proportions.
             float visibleX=std::min(1.f,(cardW/imageH)/(880.f/500.f));
-            dl->AddImageRounded(thumbs[i],p,imageEnd,{(1-visibleX)*.5f,1},{(1+visibleX)*.5f,0},white,7);
+            dl->AddImageRounded(thumbs[i],p,imageEnd,{(1-visibleX)*.5f,1},{(1+visibleX)*.5f,0},white,14);
         } else {
-            dl->AddRectFilled(p,imageEnd,pale,7);
+            dl->AddRectFilled(p,imageEnd,pale,14);
             label(dl,{x+(cardW-measure(sans,15,"Draping garment..."))*.5f,y+imageH*.5f-8},sans,15,muted,"Draping garment...");
         }
         ImGui::PushID(int(i));
@@ -147,19 +149,29 @@ void store(Ui& ui,const std::vector<unsigned>& thumbs,float width,float height) 
         }
         bool hovered=ImGui::IsItemHovered();
         if(hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-        if(hovered) dl->AddRect(p,imageEnd,wine,7,0,2);
-        focusOutline(dl,p,end,6);
-        ImGui::PopID();
-        if(ui.worn[items[i].bottom()]==int(i)) {
-            dl->AddRectFilled({x+10,y+10},{x+77,y+33},wine,4);
-            label(dl,{x+17,y+13},bold,12,white,"Trying on");
+        // A wine fade under the caption, like a menu card.
+        const float shade=std::min(imageH*.4f,110.f),fadeTop=imageEnd.y-shade;
+        const int fadeStart=dl->VtxBuffer.Size;
+        dl->AddRectFilled({x,fadeTop},imageEnd,wine,14,ImDrawFlags_RoundCornersBottom);
+        for(int v=fadeStart;v<dl->VtxBuffer.Size;++v) {
+            auto& vertex=dl->VtxBuffer[v];
+            const float t=std::clamp((vertex.pos.y-fadeTop)/shade,0.f,1.f);
+            vertex.col=(vertex.col&~IM_COL32_A_MASK)|(ImU32(230*t*t)<<IM_COL32_A_SHIFT);
         }
-        const float nameSize=std::min(25.f,(cardW-40)/measure(serif,1,items[i].name));
-        label(dl,{x,imageEnd.y+3},serif,nameSize,ink,items[i].name);
-        colorDot(dl,{x+5,imageEnd.y+40},4.8f,int(i));
-        label(dl,{x+16,imageEnd.y+31},sans,13,muted,items[i].colorName);
-        icon(dl,{end.x-18,imageEnd.y+6},Icon::Arrow,hovered?wine:muted,.85f);
-        dl->AddLine({x,end.y},{end.x,end.y},line);
+        if(hovered) dl->AddRect(p,imageEnd,wine,14,0,2);
+        focusOutline(dl,p,end,14);
+        ImGui::PopID();
+        const std::string color=upper(items[i].colorName);
+        const float colorWidth=tracked(nullptr,{},mono,10,0,color.c_str(),1.3f);
+        const float nameSize=std::min(26.f,(cardW-colorWidth-58)/measure(serif,1,items[i].name));
+        label(dl,{x+16,imageEnd.y-nameSize-12},serif,nameSize,white,items[i].name);
+        tracked(dl,{end.x-16-colorWidth,imageEnd.y-24},mono,10,white,color.c_str(),1.3f);
+        colorDot(dl,{end.x-colorWidth-28,imageEnd.y-19},4.8f,int(i));
+        if(ui.worn[items[i].bottom()]==int(i)) {
+            const float badge=tracked(nullptr,{},mono,10,0,"TRYING ON",1.3f)+24;
+            dl->AddRectFilled({x+12,y+12},{x+12+badge,y+36},wine,corner);
+            tracked(dl,{x+24,y+18},mono,10,white,"TRYING ON",1.3f);
+        }
     }
     ImGui::Dummy({1,1});
     ImGui::EndChild();

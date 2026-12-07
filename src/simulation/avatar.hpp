@@ -15,8 +15,14 @@ public:
 private:
     float pivotX,pivotY,sine,cosine;
 };
+// Display-only hair shell. It is never part of the collision field.
+struct Hair {
+    Mesh mesh;
+    std::vector<Vec3> strand; // Azimuth around the head, distance down the strand, unused.
+};
 const AvatarRest& avatarRest(bool masculine);
 float fittedHeightAt(float y,float sourceHeight,float targetHeight);
 Mesh displayBodyMesh(const Mesh& skin,bool masculine,float heightCm);
+Hair displayHair(const Mesh& skin,bool masculine);
 BodyContact fittingContact(const Mesh& skin,bool masculine);
 }

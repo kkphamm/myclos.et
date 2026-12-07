@@ -3,6 +3,7 @@
 #include <array>
 
 namespace closet {
+struct Hair;
 struct Camera {
     float yaw=0.30f, pitch=0.025f, zoom=1.0f;
     bool productView=false, wireframe=false;
@@ -19,7 +20,8 @@ public:
     Renderer(const Renderer&)=delete;
     Renderer& operator=(const Renderer&)=delete;
     void draw(Target&, int width, int height, const Mesh& body, float heightCm,
-              const Simulation* selected, const Simulation* other, Camera, bool heatmap);
+              const Simulation* selected, const Simulation* other, Camera, bool heatmap,
+              const Hair* hair=nullptr);
     void release(Target&);
 private:
     struct Vertex { Vec3 p,n; float elongation, trim; Vec3 grain; };
@@ -31,7 +33,7 @@ private:
     unsigned shirtPrint=0;
     int studioWidth=0, studioHeight=0;
     int modeLoc, cameraLoc, basisLoc, scaleLoc, focusLoc, colorLoc, footLoc, tailoringLoc, printTopLoc;
-    void upload(const Mesh&, const Simulation*, const std::vector<float>*);
+    void upload(const Mesh&, const Simulation*, const std::vector<float>*, const std::vector<Vec3>* grain=nullptr);
     void drawGarment(const Simulation&);
 };
 }

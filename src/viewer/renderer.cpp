@@ -1,4 +1,5 @@
 #include "renderer.hpp"
+#include "simulation/avatar.hpp"
 #ifndef GL_SILENCE_DEPRECATION
 #define GL_SILENCE_DEPRECATION
 #endif
@@ -118,6 +119,13 @@ void main() {
         float softKey=smoothstep(-.22,.86,dot(norm,key));
         float matteLight=(.58+.25*softKey+.11*fill+.05*back)*mix(.91,1.,sun);
         col=vec3(.84,.815,.79)*sqrt(matteLight)+.006*rim;
+    } else if(mode==5) {
+        // Hair: strands run down each column, with a soft sheen along the key light.
+        float strands=.55*rib(yarn.x*14.3239+.35*sin(yarn.y*7.))+.45*rib(yarn.x*37.2+1.3*sin(yarn.y*11.+yarn.x*3.));
+        float sheen=pow(max(0.,dot(norm,normalize(key+eye))),22.)*sun;
+        float softKey=smoothstep(-.3,.9,dot(norm,key));
+        float hairLight=(.42+.42*softKey+.10*fill+.06*back)*mix(.80,1.,sun);
+        col=vec3(.205,.145,.110)*sqrt(hairLight)*(1.+.12*strands)+vec3(.10,.085,.07)*sheen*(.7+.3*strands)+.012*rim;
     } else if(mode==3) {
         float t=clamp(strain/.30,0.,1.);
         vec3 cold=vec3(.048,.40,.39), middle=vec3(.98,.71,.26), hot=vec3(.79,.16,.16);
@@ -345,12 +353,12 @@ void Renderer::release(Target& t) {
     t={};
 }
 
-void Renderer::upload(const Mesh& mesh,const Simulation* sim,const std::vector<float>* trim) {
+void Renderer::upload(const Mesh& mesh,const Simulation* sim,const std::vector<float>* trim,const std::vector<Vec3>* grain) {
     if(mesh.positions.empty() || mesh.triangles.empty()) return;
     vertices.resize(mesh.positions.size());
     for(size_t i=0;i<vertices.size();++i) {
         vertices[i]={mesh.positions[i],{},sim ? sim->stretch[i] : 0.f,
-                     trim ? (*trim)[i] : 0.f,sim ? sim->restPositions[i] : Vec3{}};
+                     trim ? (*trim)[i] : 0.f,grain ? (*grain)[i] : sim ? sim->restPositions[i] : Vec3{}};
     }
     for(const auto& f:mesh.triangles) {
         auto& a=vertices[f[0]]; auto& b=vertices[f[1]]; auto& c=vertices[f[2]];
@@ -412,7 +420,8 @@ void Renderer::drawGarment(const Simulation& sim) {
 }
 
 void Renderer::draw(Target& t,int width,int height,const Mesh& body,float heightCm,
-                    const Simulation* selected,const Simulation* other,Camera cam,bool heatmap) {
+                    const Simulation* selected,const Simulation* other,Camera cam,bool heatmap,
+                    const Hair* hair) {
     if(width<1 || height<1) return;
     GLState state;
     if(!t.framebuffer) {
@@ -461,6 +470,7 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
         glDrawElements(GL_TRIANGLES,static_cast<GLsizei>(3*mesh.triangles.size()),GL_UNSIGNED_INT,nullptr);
     };
     castShadow(body);
+    if(hair) castShadow(hair->mesh);
     if(other) castShadow(other->cloth);
     if(selected) castShadow(selected->cloth);
 
@@ -519,6 +529,10 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
     // Wireframe applies to the body and cloth only; the backdrop and shadow map stay filled.
     if(cam.wireframe) glPolygonMode(GL_FRONT_AND_BACK,GL_LINE);
     upload(body,nullptr,nullptr);
+    if(hair) {
+        glUniform1i(modeLoc,5);
+        upload(hair->mesh,nullptr,nullptr,&hair->strand);
+    }
 
     glUniform1i(modeLoc,heatmap ? 3 : 2);
     glActiveTexture(GL_TEXTURE1);

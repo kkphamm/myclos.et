@@ -11,22 +11,32 @@ const char* presetNames[]={"Classic","Compact","Tall"};
 void gap(float h) { ImGui::Dummy({1,h}); }
 
 void section(const char* name) {
-    ImGui::PushFont(bold);
-    ImGui::TextUnformatted(name);
-    ImGui::PopFont();
+    const ImVec2 p=ImGui::GetCursorScreenPos();
+    const float w=tracked(ImGui::GetWindowDrawList(),{p.x,p.y+2},mono,11,wine,name);
+    ImGui::Dummy({w,17});
 }
 void rule() { gap(5); ImGui::Separator(); gap(6); }
 
+// Reads like a menu line: optional number, name, a rule leading to the value.
 void slider(const char* name,float& value,float low,float high,const char* format,bool integral=true,
-            float displayScale=1) {
+            float displayScale=1,int number=0) {
     ImGui::PushID(name);
     auto* dl=ImGui::GetWindowDrawList();
     const ImVec2 p=ImGui::GetCursorScreenPos();
     const float width=ImGui::GetContentRegionAvail().x;
     char numeric[32]; std::snprintf(numeric,sizeof(numeric),format,value/displayScale);
-    label(dl,p,sans,16,ink,name);
-    label(dl,{p.x+width-measure(bold,15,numeric),p.y},bold,15,wine,numeric);
-    ImGui::Dummy({1,13});
+    float x=p.x;
+    if(number) {
+        char index[8]; std::snprintf(index,sizeof(index),"%02d",number);
+        tracked(dl,{x,p.y+6},mono,10,muted,index,1);
+        x+=21;
+    }
+    label(dl,{x,p.y-3},serif,20,wine,name);
+    const float valueWidth=tracked(nullptr,{},mono,12,0,numeric,.6f);
+    tracked(dl,{p.x+width-valueWidth,p.y+4},mono,12,wine,numeric,.6f);
+    const float leaderStart=x+measure(serif,20,name)+8,leaderEnd=p.x+width-valueWidth-8;
+    if(leaderEnd>leaderStart) dl->AddLine({leaderStart,p.y+14},{leaderEnd,p.y+14},line);
+    ImGui::Dummy({1,18});
     ImGui::SetNextItemWidth(width);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{0,0});
     ImGui::PushStyleVar(ImGuiStyleVar_FrameBorderSize,0);
@@ -38,10 +48,11 @@ void slider(const char* name,float& value,float low,float high,const char* forma
     ImGui::PopStyleColor(6); ImGui::PopStyleVar(2);
     const ImVec2 a=ImGui::GetItemRectMin(),b=ImGui::GetItemRectMax();
     const float y=std::round((a.y+b.y)*.5f),pad=2+ImGui::GetStyle().GrabMinSize*.5f;
-    const float x=a.x+pad+(width-2*pad)*std::clamp((value-low)/(high-low),0.f,1.f);
-    dl->AddLine({a.x+pad,y},{b.x-pad,y},line,2);
-    dl->AddLine({a.x+pad,y},{x,y},wine,2);
-    dl->AddCircleFilled({x,y},ImGui::IsItemActive()?6:5.1f,wine,24);
+    const float knob=a.x+pad+(width-2*pad)*std::clamp((value-low)/(high-low),0.f,1.f);
+    dl->AddLine({a.x+pad,y},{b.x-pad,y},tint,2);
+    dl->AddLine({a.x+pad,y},{knob,y},wine,2);
+    dl->AddCircleFilled({knob,y},ImGui::IsItemActive()?7:6,wine,24);
+    dl->AddCircleFilled({knob,y},2.2f,white,12);
     focusOutline(dl,a,b,4);
     ImGui::PopID();
 }
@@ -52,7 +63,7 @@ void toggle(const char* name,bool& state) {
     if(ImGui::InvisibleButton(name,{w,25},ImGuiButtonFlags_EnableNav)) state=!state;
     if(ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
     auto* dl=ImGui::GetWindowDrawList();
-    label(dl,{p.x,p.y+3},sans,16,ink,name);
+    label(dl,{p.x,p.y},serif,20,wine,name);
     const float r=p.x+w,y=p.y+12;
     dl->AddRectFilled({r-32,y-9},{r,y+9},state?wine:IM_COL32(132,123,128,255),9);
     dl->AddCircleFilled({state?r-9:r-23,y},6,white,20);
@@ -64,22 +75,24 @@ void outfitRow(Ui& ui,int slot) {
     const char* part=bottom?"Bottom":"Top";
     ImGui::PushID(part);
     float left=ImGui::GetCursorPosX(),width=ImGui::GetContentRegionAvail().x;
-    if(choice(part,ui.slot==slot,64,25)) ui.slot=slot;
+    if(choice(part,ui.slot==slot,70,26)) ui.slot=slot;
     ImGui::SetItemTooltip("Show %s measurements",bottom?"bottom":"top");
     ImGui::SameLine();
     ImGui::SetCursorPosX(left+width-132);
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextDisabled("Size");
+    const ImVec2 sizeLabel=ImGui::GetCursorScreenPos();
+    tracked(ImGui::GetWindowDrawList(),{sizeLabel.x,sizeLabel.y+8},mono,10,muted,"SIZE",1.4f);
+    ImGui::Dummy({34,26});
     for(int i=0;i<3;++i) {
         ImGui::SameLine(0,4);
-        if(choice(sizes[i],ui.garmentSizes[slot]==i,29,25)) {
+        if(choice(sizes[i],ui.garmentSizes[slot]==i,26,26)) {
             ui.slot=slot; ui.garmentSizes[slot]=i;
         }
     }
     ImGui::SetNextItemWidth(-1);
     const int worn=ui.worn[slot];
     const char* preview=worn<0?(bottom?"Choose a bottom":"Choose a top"):items[worn].name;
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{7,7});
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding,{12,7});
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding,corner);
     if(ImGui::BeginCombo("##garment",preview)) {
         if(ImGui::Selectable("None",worn<0)) ui.remove(slot);
         if(worn<0) ImGui::SetItemDefaultFocus();
@@ -96,16 +109,16 @@ void outfitRow(Ui& ui,int slot) {
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         ImGui::SetItemTooltip("%s",preview);
     }
-    ImGui::PopStyleVar();
+    ImGui::PopStyleVar(2);
     ImGui::PopID();
 }
 
 void unitToggle(Ui& ui,const char* id,float right,float y) {
     ImGui::PushID(id);
     ImGui::SetCursorScreenPos({right-65,y});
-    if(choice("cm",!ui.inches,32,25)) ui.inches=false;
+    if(choice("cm",!ui.inches,32,26)) ui.inches=false;
     ImGui::SameLine(0,2);
-    if(choice("in",ui.inches,31,25)) ui.inches=true;
+    if(choice("in",ui.inches,31,26)) ui.inches=true;
     ImGui::PopID();
 }
 
@@ -115,7 +128,7 @@ void sizeChart(Ui& ui) {
     ImVec2 p=ImGui::GetCursorScreenPos();
     auto* dl=ImGui::GetWindowDrawList();
     const float width=ImGui::GetContentRegionAvail().x;
-    label(dl,{p.x,p.y+4},sans,14,muted,ui.slot==0?"Finished top":"Finished bottom");
+    tracked(dl,{p.x,p.y+7},mono,10,muted,ui.slot==0?"FINISHED TOP":"FINISHED BOTTOM",1.4f);
     unitToggle(ui,"Garment units",p.x+width,p.y);
     ImGui::SetCursorScreenPos({p.x,p.y+29});
     float unit=ui.inches?2.54f:1.f;
@@ -159,28 +172,28 @@ void inspector(Ui& ui,float x,float width,float height) {
     ImGui::BeginChild("Fit controls",{width,height},ImGuiChildFlags_AlwaysUseWindowPadding);
     auto* dl=ImGui::GetWindowDrawList();
     ImVec2 p=ImGui::GetCursorScreenPos();
-    label(dl,{p.x,p.y-3},serif,30,ink,"Fit settings");
+    label(dl,{p.x,p.y-6},serif,36,wine,"fit settings");
     icon(dl,{p.x+ImGui::GetContentRegionAvail().x-21,p.y+4},Icon::Sliders,wine);
-    ImGui::Dummy({1,31});
+    ImGui::Dummy({1,33});
     rule();
-    section("Your outfit");
+    section("YOUR OUTFIT");
     outfitRow(ui,0);
     gap(2);
     outfitRow(ui,1);
     if(!ui.store && ui.item()>=0) sizeChart(ui);
     rule();
-    section("Fitting model");
+    section("FITTING MODEL");
     const float half=(ImGui::GetContentRegionAvail().x-5)/2;
     if(choice("Feminine",!ui.masculine,half)) ui.setModel(false);
     ImGui::SameLine(0,5);
     if(choice("Masculine",ui.masculine,half)) ui.setModel(true);
     gap(5);
-    slider("Arm lift",ui.body.armAngle,minimumBody.armAngle,maximumBody.armAngle,"%.0f°");
+    slider("arm lift",ui.body.armAngle,minimumBody.armAngle,maximumBody.armAngle,"%.0f°");
     ImGui::SetItemTooltip("Raise both arms from the default pose");
     gap(5);
     const ImVec2 measurements=ImGui::GetCursorScreenPos();
     const float measurementsWidth=ImGui::GetContentRegionAvail().x;
-    section("Body measurements");
+    section("BODY MEASUREMENTS");
     const ImVec2 below=ImGui::GetCursorScreenPos();
     unitToggle(ui,"Body units",measurements.x+measurementsWidth,measurements.y-4);
     ImGui::SetCursorScreenPos({below.x,below.y+6});
@@ -194,26 +207,27 @@ void inspector(Ui& ui,float x,float width,float height) {
     // The body stays in whole centimetres; inches only change the readout.
     const float unit=ui.inches?2.54f:1.f;
     const char* length=ui.inches?"%.1f in":"%.0f cm";
-    slider("Height",ui.body.height,minimumBody.height,maximumBody.height,length,true,unit);
-    slider("Chest",ui.body.chest,minimumBody.chest,maximumBody.chest,length,true,unit);
-    slider("Waist",ui.body.waist,minimumBody.waist,maximumBody.waist,length,true,unit);
-    slider("Hips",ui.body.hips,minimumBody.hips,maximumBody.hips,length,true,unit);
-    slider("Shoulder width",ui.body.shoulder,minimumBody.shoulder,maximumBody.shoulder,length,true,unit);
+    slider("height",ui.body.height,minimumBody.height,maximumBody.height,length,true,unit,1);
+    slider("chest",ui.body.chest,minimumBody.chest,maximumBody.chest,length,true,unit,2);
+    slider("waist",ui.body.waist,minimumBody.waist,maximumBody.waist,length,true,unit,3);
+    slider("hips",ui.body.hips,minimumBody.hips,maximumBody.hips,length,true,unit,4);
+    slider("shoulder width",ui.body.shoulder,minimumBody.shoulder,maximumBody.shoulder,length,true,unit,5);
     if(!ui.store) {
         rule();
-        section("Simulation");
-        toggle("Relative stretch",ui.heatmap);
-        toggle("Wind",ui.wind);
+        section("SIMULATION");
+        toggle("relative stretch",ui.heatmap);
+        toggle("wind",ui.wind);
         if(ui.wind) {
-            slider("Strength",ui.strength,.1f,3,"%.1f",false);
+            slider("strength",ui.strength,.1f,3,"%.1f",false);
             float degrees=ui.direction*57.2957795f;
-            slider("Direction",degrees,-180,180,"%.0f deg");
+            slider("direction",degrees,-180,180,"%.0f deg");
             ui.direction=degrees/57.2957795f;
         }
         rule();
         section("View");
         toggle("Wireframe",ui.wireframe);
         toggle("Turntable",ui.turntable);
+        toggle("Hair",ui.hair);
     }
     ImGui::EndChild();
     ImGui::PopStyleVar();

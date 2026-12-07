@@ -36,13 +36,15 @@ struct Form {
     DrapeKey key;
     BodyContact contact;
     Mesh display;
+    Hair hair;
 };
 
 Form fitForm(DrapeKey key) {
     Mesh avatar=bodyMesh(key.body,key.masculine);
     BodyContact contact=fittingContact(avatar,key.masculine);
     Mesh display=displayBodyMesh(avatar,key.masculine,key.body.height);
-    return {key,std::move(contact),std::move(display)};
+    Hair hair=displayHair(avatar,key.masculine);
+    return {key,std::move(contact),std::move(display),std::move(hair)};
 }
 
 struct Entry {
@@ -59,6 +61,7 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
     std::future<Form> formJob;
     std::array<std::optional<Simulation>,2> outfit;
     ui.reset=true;
+    if(!captures.empty()) ui.home=false; // captures and reports skip the landing page
     Target scene;
     std::vector<Entry> cards(items.size());
     auto previewKey=[&](int item){
@@ -135,7 +138,8 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
                 if(ui.store && !card.target.texture){
                     Camera camera{};
                     camera.productView=true;
-                    renderer.draw(card.target,880,500,form.display,body.height,&*card.sim,nullptr,camera,false);
+                    renderer.draw(card.target,880,500,form.display,body.height,&*card.sim,nullptr,camera,false,
+                                  ui.hair ? &form.hair : nullptr);
                 }
                 thumbs[i]=card.target.texture;
                 ++ready;
@@ -167,12 +171,13 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
 
         ImGui_ImplOpenGL3_NewFrame(); ImGui_ImplGlfw_NewFrame(); ImGui::NewFrame();
         const auto& io=ImGui::GetIO();
-        if(!ui.store && io.DisplaySize.x>0 && io.DisplaySize.y>0){
-            auto size=sceneSize(io.DisplaySize.x,io.DisplaySize.y);
+        if((ui.home || !ui.store) && io.DisplaySize.x>0 && io.DisplaySize.y>0){
+            auto size=ui.home ? homeSceneSize(io.DisplaySize.x,io.DisplaySize.y) : sceneSize(io.DisplaySize.x,io.DisplaySize.y);
             auto layer=[&](int slot) -> const Simulation* { return outfit[slot] ? &*outfit[slot] : nullptr; };
             renderer.draw(scene,std::max(1,int(size[0]*io.DisplayFramebufferScale.x)),
                            std::max(1,int(size[1]*io.DisplayFramebufferScale.y)),
-                           form.display,body.height,layer(ui.slot),layer(1-ui.slot),{ui.yaw,ui.pitch,ui.zoom,false,ui.wireframe},ui.heatmap);
+                           form.display,body.height,layer(ui.slot),layer(1-ui.slot),{ui.yaw,ui.pitch,ui.zoom,false,ui.wireframe},ui.heatmap,
+                           ui.hair ? &form.hair : nullptr);
         }
         drawUi(ui,scene.texture,thumbs);
         ImGui::Render();

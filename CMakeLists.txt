@@ -17,6 +17,8 @@ add_library(cloth
 target_include_directories(cloth PUBLIC src src/simulation)
 find_package(Threads REQUIRED)
 target_link_libraries(cloth PUBLIC Threads::Threads)
+set(MYCLOSET_MESH_DETAIL 2 CACHE STRING "Cloth mesh detail: 1 (about 1.5k vertices) or 2 (about 6k)")
+target_compile_definitions(cloth PUBLIC MYCLOSET_MESH_DETAIL=${MYCLOSET_MESH_DETAIL})
 
 add_executable(mycloset_bench tools/bench.cpp)
 target_link_libraries(mycloset_bench PRIVATE cloth)
@@ -74,6 +76,7 @@ if(BUILD_VIEWER)
     src/ui/fitting_view.cpp
     src/ui/closet_view.cpp
     src/ui/fit_controls.cpp
+    src/ui/home_view.cpp
   )
   set_target_properties(mycloset PROPERTIES MACOSX_BUNDLE_BUNDLE_NAME "myclos.et"
     MACOSX_BUNDLE_GUI_IDENTIFIER "local.mycloset.fittingroom")
@@ -91,6 +94,12 @@ if(BUILD_VIEWER)
   file(READ "${ut_print}" ut_print_hex HEX)
   string(REGEX REPLACE "(..)" "0x\\1,\n" ut_print_bytes "${ut_print_hex}")
   file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/uniqlo-print.inc" CONTENT "@ut_print_bytes@\n" @ONLY)
+  # Instrument Sans (SIL Open Font License, assets/InstrumentSans-OFL.txt) is the body font.
+  set(body_font "${CMAKE_CURRENT_SOURCE_DIR}/assets/InstrumentSans.ttf")
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${body_font}")
+  file(READ "${body_font}" body_font_hex HEX)
+  string(REGEX REPLACE "(..)" "0x\\1," body_font_bytes "${body_font_hex}")
+  file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/instrument-sans.inc" CONTENT "@body_font_bytes@\n" @ONLY)
   target_include_directories(mycloset PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
   target_include_directories(mycloset SYSTEM PRIVATE ${stb_SOURCE_DIR})
   target_link_libraries(mycloset PRIVATE cloth dear_imgui)
