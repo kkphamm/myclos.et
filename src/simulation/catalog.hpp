@@ -9,17 +9,18 @@ enum class Fabric { CottonJersey, RibKnit, PolyBlendAiry, Denim, StretchWoven, S
 struct FabricPreset {
     float ksStretch, ksShear, ksBend; // HW4 bending stiffness is a fraction of structural ks.
     float density, damping, strainLimit, friction;
+    float sheen;
 };
 
 // Hand-tuned HW4 parameters with relative stretch/bend ordering informed by Wang et al. (2011).
 // Damping and friction are fractions at the 120 Hz reference step, and density is relative to jersey.
 inline constexpr FabricPreset fabricPresets[] = {
-    {.88f,.76f,.20f,1.00f,.39f,.080f,.50f}, // CottonJersey
-    {.74f,.70f,.10f, .96f,.39f,.100f,.51f}, // RibKnit
-    {.72f,.68f,.065f, .82f,.37f,.100f,.47f}, // PolyBlendAiry
-    {1.06f,.94f,.32f,1.26f,.41f,.025f,.54f}, // Denim
-    {.95f,.84f,.18f,1.10f,.40f,.050f,.51f}, // StretchWoven
-    {.74f,.65f,.035f, .70f,.35f,.035f,.44f}, // Silky
+    {.88f,.76f,.20f,1.00f,.39f,.080f,.50f,.24f}, // CottonJersey
+    {.74f,.70f,.10f, .96f,.39f,.100f,.51f,.23f}, // RibKnit
+    {.72f,.68f,.065f, .82f,.37f,.100f,.47f,.24f}, // PolyBlendAiry
+    {1.06f,.94f,.32f,1.26f,.41f,.025f,.54f,.05f}, // Denim
+    {.95f,.84f,.18f,1.10f,.40f,.050f,.51f,.22f}, // StretchWoven
+    {.56f,.47f,.014f, .56f,.30f,.065f,.44f,.95f}, // Silky
 };
 
 constexpr const FabricPreset& fabricPreset(Fabric fabric) {

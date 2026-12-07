@@ -72,7 +72,7 @@ uniform sampler2DShadow lightDepth;
 uniform sampler2D shirtPrint;
 uniform float printTop;
 uniform vec4 fabric, footShadow[2];
-uniform vec3 tailoring; // Cut, rest seam height and rest hip radius.
+uniform vec4 tailoring; // Cut, rest seam height, rest hip radius and tee sheen.
 uniform vec2 scale;
 uniform float focus;
 out vec4 outColor;
@@ -108,7 +108,8 @@ void main() {
     float sun=0., bias=.00065+.0011*(1.-diffuse);
     for(int y=-1;y<=1;++y) for(int x=-1;x<=1;++x)
         sun+=texture(lightDepth,vec3(lightPoint.xy+vec2(x,y)*texel*2.2,lightPoint.z-bias))/9.;
-    float spec=pow(max(0.,dot(norm,normalize(key+eye))),16.)*sun;
+    float sheen=tailoring.w;
+    float spec=pow(max(0.,dot(norm,normalize(key+eye))),16.+18.*sheen)*sun;
     float rim=pow(1.-max(dot(eye,norm),0.),3.);
     float back=max(dot(norm,normalize(vec3(-.25,.48,-.84))),0.);
     float ambient=(.26+.08*(.5+.5*norm.y))*mix(.74,1.,sun);
@@ -143,7 +144,8 @@ void main() {
             vec2 uv=vec2(yarn.x/.27+.5,(printTop-yarn.y)/.21);
             col*=texture(shirtPrint,uv).rgb;
         }
-        col+=vec3((.007+.021*(1.-fabric.a))*spec+.013*rim);
+        float gloss=mix(.006,.25,sheen*sheen);
+        col+=vec3((sheen>0. ? gloss : .007+.021*(1.-fabric.a))*spec+.013*rim);
         if(tailoring.x==1. && yarn.y>1.32 && abs(yarn.x)<.105) {
             float neckband=1.-smoothstep(.013,.018,edge);
             col*=1.-.12*neckband-.10*stitch(edge-.015);
@@ -403,7 +405,9 @@ void Renderer::drawGarment(const Simulation& sim) {
     }
     const auto& item=items.at(sim.item);
     const std::string_view product=item.productId;
+    const float sheen=item.tee() ? sim.material().sheen : 0.f;
     float textureStrength=product=="427391" ? 1.f : product=="434168" ? .40f : item.bottom() ? .30f : .14f;
+    if(sheen>0.f && sheen<.10f) textureStrength=.65f;
     const bool racerback=product=="433735";
     const float cut=item.tee() ? 1.f : item.cut==Cut::Joggers ? 3.f : item.pants() ? 2.f :
                     item.cut==Cut::Skirt ? 4.f : racerback ? 5.f : 0.f;
@@ -412,7 +416,7 @@ void Renderer::drawGarment(const Simulation& sim) {
     const float seamY=item.cut==Cut::Skirt ? sim.restPositions[lastRing].y :
                       racerback ? sim.restPositions[lastRing+3*Simulation::ringSize/4].y-.090f :
                       sim.restPositions.front().y;
-    glUniform3f(tailoringLoc,cut,seamY,hipRadius);
+    glUniform4f(tailoringLoc,cut,seamY,hipRadius,sheen);
     glUniform4f(colorLoc,item.color.x,item.color.y,item.color.z,textureStrength);
     constexpr int frontCollar=lastRing+Simulation::ringSize/4;
     glUniform1f(printTopLoc,product=="488247" ? sim.restPositions[frontCollar].y-.085f : 0.f);

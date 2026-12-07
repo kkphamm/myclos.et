@@ -35,6 +35,7 @@ struct Simulation {
     void step(float dt, float wind=0, float direction=0);
     void updateBody(Body b);
     void updateBody(Body b, const BodyContact& contact);
+    const FabricPreset& material() const { return *fabric; }
     const std::vector<int>& supports() const { return anchorIndices; }
     struct LimbBand { int first,count,side; Vec3 center; };
     const std::vector<LimbBand>& limbs() const { return limbBands; }
