@@ -32,7 +32,7 @@ private:
     unsigned lightFramebuffer=0, lightDepth=0, depthVao=0, depthProgram=0;
     unsigned shirtPrint=0;
     int studioWidth=0, studioHeight=0;
-    int modeLoc, cameraLoc, basisLoc, scaleLoc, focusLoc, colorLoc, footLoc, tailoringLoc, printTopLoc;
+    int modeLoc, cameraLoc, basisLoc, scaleLoc, focusLoc, colorLoc, footLoc, tailoringLoc, textileLoc, printTopLoc;
     int grayBackdropLoc;
     void upload(const Mesh&, const Simulation*, const std::vector<float>*, const std::vector<Vec3>* grain=nullptr);
     void drawGarment(const Simulation&);

@@ -58,7 +58,14 @@ void Simulation::addSleeve(std::vector<int> hole,int side) {
         for(int k=0;k<n;++k) {
             float a=2*pi*k/n;
             Vec3 end=cuff+Vec3{-side*radius*std::cos(a),-tilt*std::cos(a),radius*cuffDepth*std::sin(a)};
-            ring.push_back(root[k]*(1-t)+end*t);
+            Vec3 point=root[k]*(1-t)+end*t;
+            // The inside sleeve leaves the armhole outward before curving down to the cuff.
+            const float inner=std::max(0.f,std::cos(a));
+            const float rise=std::max(0.f,root[k].y-end.y)+.035f;
+            const float roundness=inner*inner*t*(1-t)*(1-t);
+            point.x+=side*.10f*roundness;
+            point.y+=rise*roundness;
+            ring.push_back(point);
         }
         extendBand(hole,ring,side,center);
     }

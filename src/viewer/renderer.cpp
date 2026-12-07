@@ -8,6 +8,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <iterator>
 #include <map>
 #include <stdexcept>
 #include <string>
@@ -71,8 +72,10 @@ uniform vec3 eye;
 uniform sampler2DShadow lightDepth;
 uniform sampler2D shirtPrint;
 uniform float printTop;
-uniform vec4 fabric, footShadow[2];
-uniform vec4 tailoring; // Cut, rest seam height, rest hip radius and tee sheen.
+uniform vec3 fabricColor;
+uniform vec4 footShadow[2];
+uniform vec4 textile; // Yarn structure, cycles per metre, contrast and fiber sheen.
+uniform vec4 tailoring; // Cut, rest seam height, rest hip radius and roughness.
 uniform vec2 scale;
 uniform float focus;
 uniform bool grayBackdrop;
@@ -84,6 +87,41 @@ float ellipse(vec2 p, vec2 radii) {
 float rib(float x) {
     // Fade yarn finer than a pixel to avoid moire when the viewer zooms out.
     return cos(x*6.283185)*(1.-smoothstep(.2,.55,fwidth(x)));
+}
+float yarnPattern(vec2 uv, int structure) {
+    if(structure==0) { // Knit loops.
+        return .42*rib(uv.x + .16*rib(uv.y)) + .18*rib(uv.y*1.4);
+    }
+    if(structure==1) { // Rib channels with much finer cross courses.
+        return .70*rib(uv.x*.42) + .18*rib(uv.x) + .12*rib(uv.y*1.3);
+    }
+    if(structure==2) { // Fine mesh openings.
+        return -.82*rib(uv.x + uv.y)*rib(uv.x - uv.y);
+    }
+    if(structure==3) { // Plain over-under weave.
+        return .55*rib(uv.x)*rib(uv.y) + .20*rib(uv.x*2.);
+    }
+    if(structure==4) { // Diagonal twill ribs.
+        return .64*rib(uv.x*.61 - uv.y*.47) + .24*rib(uv.x)*rib(uv.y);
+    }
+    if(structure==5) { // Irregular spun linen yarn.
+        return .48*rib(uv.x + .16*rib(uv.x*.36)) + .36*rib(uv.y + .19*rib(uv.y*.37));
+    }
+    if(structure==7) {
+        return .58*rib(uv.x*.61 - uv.y*.47) + .34*rib(uv.y + .19*rib(uv.y*.37));
+    }
+    return .26*rib(uv.x) + .16*rib(uv.y*1.4);
+}
+float fabricDetail(vec3 rest, int structure, float frequency) {
+    // Blend projections using the rest surface normal. A single cylindrical
+    // coordinate pinches between the legs and puts a seam in every sleeve.
+    vec3 w=abs(cross(dFdx(rest),dFdy(rest)));
+    w/=max(max(w.x,w.y),max(w.z,1.e-12));
+    w*=w;
+    w/=max(dot(w,vec3(1)),1.e-6);
+    vec3 p=rest*frequency;
+    return dot(w,vec3(yarnPattern(p.zy,structure),yarnPattern(p.xz,structure),
+                      yarnPattern(p.xy,structure)));
 }
 float stitch(float distance) {
     return 1.-smoothstep(.0006,.0014+fwidth(distance),abs(distance));
@@ -112,8 +150,6 @@ void main() {
     float sun=0., bias=.00065+.0011*(1.-diffuse);
     for(int y=-1;y<=1;++y) for(int x=-1;x<=1;++x)
         sun+=texture(lightDepth,vec3(lightPoint.xy+vec2(x,y)*texel*2.2,lightPoint.z-bias))/9.;
-    float sheen=tailoring.w;
-    float spec=pow(max(0.,dot(norm,normalize(key+eye))),16.+18.*sheen)*sun;
     float rim=pow(1.-max(dot(eye,norm),0.),3.);
     float back=max(dot(norm,normalize(vec3(-.25,.48,-.84))),0.);
     float ambient=(.26+.08*(.5+.5*norm.y))*mix(.74,1.,sun);
@@ -138,19 +174,24 @@ void main() {
         col=t<.5 ? mix(cold,middle,t*2.) : mix(middle,hot,(t-.5)*2.);
         col*=.86+.14*diffuse;
     } else {
-        // Rest-space grain follows the panels even as their silhouette changes.
-        float around=atan(yarn.x,yarn.z)/6.283185;
-        float weave=fabric.a*(.021*rib(around*205.)+.008*rib(yarn.y*280.));
-        if(fabric.a>.9) weave+=.037*rib(around*103.+.6*sin(around*69.12));
+        float grain=fabricDetail(yarn,int(textile.x),textile.y)*textile.z;
         float binding=1.-smoothstep(.004,.007,edge);
         float seam=1.-smoothstep(.0004,.0012+fwidth(edge),abs(edge-.007));
-        col=fabric.rgb*pow(light+.13,1./2.2)*(1.+weave-.065*binding-.042*seam);
+        vec3 albedo=pow(fabricColor,vec3(2.2));
+        vec3 irradiance=albedo*(light+.10)*(1.+grain-.065*binding-.042*seam);
         if(printTop>0. && yarn.z>.025) {
             vec2 uv=vec2(yarn.x/.27+.5,(printTop-yarn.y)/.21);
-            col*=texture(shirtPrint,uv).rgb;
+            irradiance*=pow(texture(shirtPrint,uv).rgb,vec3(2.2));
         }
-        float gloss=mix(.006,.25,sheen*sheen);
-        col+=vec3((sheen>0. ? gloss : .007+.021*(1.-fabric.a))*spec+.013*rim);
+        // The broad fiber lobe is strongest at grazing angles. Keep it separate
+        // from the key-light highlight so matte fibers never get a white glaze.
+        float roughness=tailoring.w;
+        float halfAngle=max(0.,dot(norm,normalize(key+eye)));
+        float spec=pow(halfAngle,mix(72.,9.,roughness))*sun*diffuse;
+        float grazing=rim*(.18+.48*diffuse*sun+.34*back);
+        irradiance+=vec3(.017*spec*(1.-roughness));
+        irradiance+=textile.w*grazing*(.016+.14*albedo);
+        col=pow(max(irradiance,vec3(0)),vec3(1./2.2));
         if(tailoring.x==1. && yarn.y>1.32 && abs(yarn.x)<.105) {
             float neckband=1.-smoothstep(.013,.018,edge);
             col*=1.-.12*neckband-.10*stitch(edge-.015);
@@ -223,9 +264,11 @@ GLuint linkFragment(GLuint vertex,const char* source) {
 // ImGui and the screenshot path share this context with the offscreen targets.
 struct GLState {
     GLint viewport[4], drawFB, readFB, activeProgram, vertexArray, arrayBuffer, activeTexture, textures[2], samplers[2], renderbuffer, depthFunc;
+    GLfloat polygonOffsetFactor, polygonOffsetUnits;
     GLboolean depthMask, colorMask[4];
-    static constexpr GLenum flags[]={GL_BLEND,GL_SCISSOR_TEST,GL_CULL_FACE,GL_DEPTH_TEST,GL_FRAMEBUFFER_SRGB,GL_MULTISAMPLE};
-    GLboolean enabled[6];
+    static constexpr GLenum flags[]={GL_BLEND,GL_SCISSOR_TEST,GL_CULL_FACE,GL_DEPTH_TEST,
+                                     GL_FRAMEBUFFER_SRGB,GL_MULTISAMPLE,GL_POLYGON_OFFSET_FILL};
+    GLboolean enabled[std::size(flags)];
     GLState() {
         glGetIntegerv(GL_VIEWPORT,viewport);
         glGetIntegerv(GL_DRAW_FRAMEBUFFER_BINDING,&drawFB);
@@ -242,9 +285,11 @@ struct GLState {
         }
         glGetIntegerv(GL_RENDERBUFFER_BINDING,&renderbuffer);
         glGetIntegerv(GL_DEPTH_FUNC,&depthFunc);
+        glGetFloatv(GL_POLYGON_OFFSET_FACTOR,&polygonOffsetFactor);
+        glGetFloatv(GL_POLYGON_OFFSET_UNITS,&polygonOffsetUnits);
         glGetBooleanv(GL_DEPTH_WRITEMASK,&depthMask);
         glGetBooleanv(GL_COLOR_WRITEMASK,colorMask);
-        for(int i=0;i<6;++i) enabled[i]=glIsEnabled(flags[i]);
+        for(std::size_t i=0;i<std::size(flags);++i) enabled[i]=glIsEnabled(flags[i]);
     }
     ~GLState() {
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER,drawFB);
@@ -261,9 +306,10 @@ struct GLState {
         glBindVertexArray(vertexArray);
         glBindBuffer(GL_ARRAY_BUFFER,arrayBuffer);
         glDepthFunc(depthFunc);
+        glPolygonOffset(polygonOffsetFactor,polygonOffsetUnits);
         glDepthMask(depthMask);
         glColorMask(colorMask[0],colorMask[1],colorMask[2],colorMask[3]);
-        for(int i=0;i<6;++i) { if(enabled[i]) glEnable(flags[i]); else glDisable(flags[i]); }
+        for(std::size_t i=0;i<std::size(flags);++i) { if(enabled[i]) glEnable(flags[i]); else glDisable(flags[i]); }
     }
 };
 }
@@ -287,7 +333,8 @@ Renderer::Renderer() {
     basisLoc=glGetUniformLocation(program,"basis");
     scaleLoc=glGetUniformLocation(program,"scale");
     focusLoc=glGetUniformLocation(program,"focus");
-    colorLoc=glGetUniformLocation(program,"fabric");
+    colorLoc=glGetUniformLocation(program,"fabricColor");
+    textileLoc=glGetUniformLocation(program,"textile");
     tailoringLoc=glGetUniformLocation(program,"tailoring");
     printTopLoc=glGetUniformLocation(program,"printTop");
     footLoc=glGetUniformLocation(program,"footShadow[0]");
@@ -411,9 +458,7 @@ void Renderer::drawGarment(const Simulation& sim) {
     }
     const auto& item=items.at(sim.item);
     const std::string_view product=item.productId;
-    const float sheen=item.tee() ? sim.material().sheen : 0.f;
-    float textureStrength=product=="427391" ? 1.f : product=="434168" ? .40f : item.bottom() ? .30f : .14f;
-    if(sheen>0.f && sheen<.10f) textureStrength=.65f;
+    const auto& material=sim.material();
     const bool racerback=product=="433735";
     const float cut=item.tee() ? 1.f : item.cut==Cut::Joggers ? 3.f : item.pants() ? 2.f :
                     item.cut==Cut::Skirt ? 4.f : racerback ? 5.f : 0.f;
@@ -422,8 +467,9 @@ void Renderer::drawGarment(const Simulation& sim) {
     const float seamY=item.cut==Cut::Skirt ? sim.restPositions[lastRing].y :
                       racerback ? sim.restPositions[lastRing+3*Simulation::ringSize/4].y-.090f :
                       sim.restPositions.front().y;
-    glUniform4f(tailoringLoc,cut,seamY,hipRadius,sheen);
-    glUniform4f(colorLoc,item.color.x,item.color.y,item.color.z,textureStrength);
+    glUniform4f(tailoringLoc,cut,seamY,hipRadius,material.roughness);
+    glUniform3f(colorLoc,item.color.x,item.color.y,item.color.z);
+    glUniform4f(textileLoc,float(material.yarn),material.yarnCyclesPerMeter,material.yarnContrast,material.sheen);
     constexpr int frontCollar=lastRing+Simulation::ringSize/4;
     glUniform1f(printTopLoc,product=="488247" ? sim.restPositions[frontCollar].y-.085f : 0.f);
     upload(sim.cloth,&sim,&trim);
@@ -481,8 +527,12 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
     };
     castShadow(body);
     if(hair) castShadow(hair->mesh);
+    // Keep neighboring shadow samples from shadowing the same sloped cloth surface.
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(2.5f,0.f);
     if(other) castShadow(other->cloth);
     if(selected) castShadow(selected->cloth);
+    glDisable(GL_POLYGON_OFFSET_FILL);
 
     glBindFramebuffer(GL_FRAMEBUFFER,studio); glBindTexture(GL_TEXTURE_2D,lightDepth);
     glViewport(0,0,width,height); glDisable(GL_DEPTH_TEST); glEnable(GL_MULTISAMPLE);
@@ -536,6 +586,9 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
     }
     glUniform2f(scaleLoc,scaleY*aspect,scaleY);
     glUniform1f(focusLoc,focus);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D,shirtPrint);
+    glActiveTexture(GL_TEXTURE0);
     glUniform1i(modeLoc,0);
     glUniform1i(grayBackdropLoc,grayBackdrop);
     glDrawArrays(GL_TRIANGLES,0,3);
@@ -552,9 +605,6 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
     }
 
     glUniform1i(modeLoc,heatmap ? 3 : 2);
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D,shirtPrint);
-    glActiveTexture(GL_TEXTURE0);
     if(other) drawGarment(*other);
     if(selected) drawGarment(*selected);
     glPolygonMode(GL_FRONT_AND_BACK,GL_FILL);

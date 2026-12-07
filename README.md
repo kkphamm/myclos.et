@@ -91,6 +91,8 @@ The report includes the high-point shoulder to hem tape on the rest pattern and 
 
 ### Fit parameters
 
+The [fabric reference](FABRICS.md) lists the profile for each garment and shows how to capture cloth at rest and under wind.
+
 - Set the tank strap widths and neckline depths, the AIRism hem rise, and the Mermaid flare and gathers in [`draftPanels`](src/simulation/pattern.cpp). The Mermaid skirt stays close through the thigh and flares near the knee.
 - Set sleeve ease and jogger rise, taper, and cuff gathers in [`limb_patterns.cpp`](src/simulation/limb_patterns.cpp).
 - Set lateral stretch and waistband strain limits in the spring setup in [`pattern.cpp`](src/simulation/pattern.cpp). Set damping and shoulder seating in [`cloth.cpp`](src/simulation/cloth.cpp).

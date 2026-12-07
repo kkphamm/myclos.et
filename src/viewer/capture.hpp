@@ -1,9 +1,11 @@
 #pragma once
 #include <filesystem>
+#include <string_view>
 
 namespace closet {
 struct Ui;
 void captureFitReport(const std::filesystem::path& directory,bool heroes);
+void captureFabricReport(const std::filesystem::path& directory,std::string_view product);
 void captureSliderReport(const std::filesystem::path& directory);
 
 class CaptureReplay {
