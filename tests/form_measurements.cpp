@@ -52,6 +52,8 @@ int main() try {
         Body shortBody=bodies[0],tallBody=bodies[0];
         shortBody.height=minimumBody.height;
         tallBody.height=maximumBody.height;
+        // A lifted or lowered arm reaches further on a taller body, so compare the authored pose.
+        shortBody.armAngle=tallBody.armAngle=0;
         const auto shortMesh=bodyMesh(shortBody,male),tallMesh=bodyMesh(tallBody,male);
         for(size_t i=0;i<shortMesh.positions.size();++i) {
             const auto a=shortMesh.positions[i],b=tallMesh.positions[i];

@@ -3,6 +3,8 @@
 #include <cmath>
 #include <cstdio>
 #include <string>
+#include <utility>
+#include <vector>
 
 namespace closet::ui_detail {
 namespace {
@@ -58,20 +60,22 @@ void tryOn(Ui& ui,unsigned texture,float width,float height) {
     focusOutline(dl,top,end,8);
 
     const float margin=std::clamp(width*.035f,19.f,36.f),x=top.x+margin;
-    int shown=ui.item()>=0?ui.item():ui.worn[1-ui.slot];
-    if(shown>=0) {
-        const auto& item=items[shown];
-        std::string name=item.name;
-        const auto lastSpace=name.rfind(' ');
-        const auto split=lastSpace==std::string::npos ? lastSpace : name.rfind(' ',lastSpace-1);
-        std::string first=name.substr(0,split),last=split==std::string::npos ? "" : name.substr(split+1);
-        float size=std::min(52.f,(width*.34f-margin)/std::max(measure(serif,1,first.c_str()),measure(italic,1,last.c_str())));
-        float y=end.y-margin-64-1.93f*size;
-        label(dl,{x,y},serif,size,wine,first.c_str());
-        label(dl,{x,y+size*.93f},italic,size,wine,last.c_str());
-        y+=size*1.93f+14;
-        colorDot(dl,{x+5.5f,y+6},5.5f,shown);
-        tracked(dl,{x+18,y},mono,11,wine,upper(item.colorName).c_str(),1.4f);
+    std::vector<std::pair<const char*,const char*>> pieces;
+    for(int slot:{0,1}) if(ui.worn[slot]>=0) pieces.push_back({slot?"BOTTOM":"TOP",items[ui.worn[slot]].name});
+    if(!pieces.empty()) {
+        float widest=0;
+        for(const auto& piece:pieces) widest=std::max(widest,measure(italic,1,piece.second));
+        const float size=std::min(26.f,(width*.45f-margin)/widest),caption=16,block=caption+size*1.05f,divider=24;
+        float y=end.y-margin-24-block*pieces.size()-divider*(pieces.size()-1);
+        for(size_t i=0;i<pieces.size();++i) {
+            if(i) {
+                dl->AddLine({x,y+divider*.5f-4},{x+widest*size,y+divider*.5f-4},IM_COL32(83,43,64,70));
+                y+=divider;
+            }
+            tracked(dl,{x,y},mono,10,muted,pieces[i].first,1.4f);
+            label(dl,{x,y+caption},italic,size,wine,pieces[i].second);
+            y+=block;
+        }
         if(ui.heatmap) stretchLegend(dl,top.x+margin,top.y+margin);
     } else {
         label(dl,{x,end.y-margin-56},serif,34,wine,"choose a garment");

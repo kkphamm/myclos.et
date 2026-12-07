@@ -117,7 +117,8 @@ void main() {
     if(mode==1) {
         float softKey=smoothstep(-.22,.86,dot(norm,key));
         float matteLight=(.58+.25*softKey+.11*fill+.05*back)*mix(.91,1.,sun);
-        col=vec3(.84,.815,.79)*sqrt(matteLight)+.006*rim;
+        // Cream jersey over the form: warm in shadow, with a soft fabric sheen at grazing angles.
+        col=mix(vec3(.80,.71,.58),vec3(.95,.90,.80),sqrt(matteLight))*sqrt(matteLight)+.035*rim*vec3(1,.95,.86);
     } else if(mode==3) {
         float t=clamp(strain/.30,0.,1.);
         vec3 cold=vec3(.048,.40,.39), middle=vec3(.98,.71,.26), hot=vec3(.79,.16,.16);

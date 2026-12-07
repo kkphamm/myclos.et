@@ -1,11 +1,29 @@
 #include "ui_internal.hpp"
 #include "simulation/uniqlo_import.hpp"
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdio>
+#include <cstdlib>
+#include <string>
 
 namespace closet::ui_detail {
 namespace {
+// Converts the numbers in a size chart typed in inches to centimetres, leaving size labels alone.
+std::string centimetres(const char* chart) {
+    std::string out;
+    for(const char* c=chart;*c;) {
+        const bool starts=std::isdigit((unsigned char)*c) || (*c=='.' && std::isdigit((unsigned char)c[1]));
+        if(starts && (c==chart || !std::isalnum((unsigned char)c[-1]))) {
+            char* end; const float inches=std::strtof(c,&end);
+            if(std::isalpha((unsigned char)*end)) out.append(c,std::size_t(end-c));
+            else out+=std::to_string(inches*2.54f);
+            c=end;
+        } else out+=*c++;
+    }
+    return out;
+}
+
 void linkImport(Ui& ui) {
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(),ImGuiCond_Appearing,{.5f,.5f});
     if(!ImGui::BeginPopupModal("Import a UNIQLO link",nullptr,ImGuiWindowFlags_AlwaysAutoResize)) return;
@@ -46,16 +64,16 @@ void linkImport(Ui& ui) {
         ImGui::Text("%s  /  %s",items[*index].name,sizes[link->size]);
     } else if(link && form.manual) {
         ImGui::PushTextWrapPos(ImGui::GetCursorPosX()+width);
-        ImGui::TextUnformatted("Import a crew-neck, short-sleeve tee. In UNIQLO's Size Guide, select Product Size and CM.");
+        ImGui::Text("Import a crew-neck, short-sleeve tee. In UNIQLO's Size Guide, select Product Size and %s.",ui.inches?"IN":"CM");
         ImGui::TextUnformatted("Enter one line per size (S, M, L): size, back length, shoulder width, flat chest, sleeve from center back.");
         ImGui::PopTextWrapPos();
         ImGui::TextLinkOpenURL("Open UNIQLO product",link->url.c_str());
         ImGui::SetNextItemWidth(width);
         ImGui::InputTextWithHint("##name","Product name",form.name,sizeof(form.name));
         ImGui::InputTextMultiline("##measurements",form.chart,sizeof(form.chart),{width,100});
-        if(!form.chart[0]) ImGui::TextDisabled("Example row   S  68  45  52  44");
-        chart=parseUniqloTeeChart(form.chart);
-        if(form.chart[0] && !chart) ImGui::TextDisabled("Enter three valid measurement rows in centimeters.");
+        if(!form.chart[0]) ImGui::TextDisabled(ui.inches?"Example row   S  26.8  17.7  20.5  17.3":"Example row   S  68  45  52  44");
+        chart=parseUniqloTeeChart(ui.inches?centimetres(form.chart):std::string(form.chart));
+        if(form.chart[0] && !chart) ImGui::TextDisabled("Enter three valid measurement rows in %s.",ui.inches?"inches":"centimeters");
         ImGui::Checkbox("Men's collection",&form.mens);
         ImGui::SameLine();
         ImGui::Checkbox("Oversized cut",&form.oversized);
