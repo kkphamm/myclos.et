@@ -8,7 +8,7 @@ let selectedAngle = "front";
 function showAngle(angle) {
   plates.forEach((plate, index) => {
     const size = plate.nextElementSibling.textContent;
-    plate.src = defaultSources[index].replace(/front\.png$/, `${angle}.png`);
+    plate.src = defaultSources[index].replace(/front\.webp$/, `${angle}.webp`);
     plate.alt = `${angle[0].toUpperCase()}${angle.slice(1)} view of the size ${size} tee.`;
   });
 }

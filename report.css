@@ -63,6 +63,8 @@ svg { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round
 .hero-action:hover { background: #fff1f6; }
 .hero-action:focus-visible { outline-color: var(--blush); }
 .hero-meta { display: grid; gap: .15rem; margin-top: 2.45rem; color: #e2c6d2; font-size: .87rem; }
+.deliverable-links { display: flex; flex-wrap: wrap; gap: .35em 1em; margin-top: .65em; }
+.deliverable-links a { color: inherit; }
 .hero-plates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 2px; overflow: hidden; border-radius: 12px; background: #d2babe; }
 .hero-plates img { width: 100%; aspect-ratio: 3 / 4; }
 .hero-figure figcaption { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: .65rem; color: var(--blush); font-size: .85rem; }
@@ -99,6 +101,8 @@ figcaption { font-size: .91rem; line-height: 1.5; }
 .feature-figures strong { color: var(--ink); }
 .result-notes { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.5fr); gap: .75rem 3.5rem; padding-top: 1.5rem; margin-top: 2rem; border-top: 1px solid #cdbdc1; }
 .result-notes p { max-width: 72ch; }
+.result-notes img { width: 100%; border-radius: 12px; }
+.result-notes figcaption { margin-top: .45rem; }
 .evidence-links { display: flex; flex-wrap: wrap; gap: .4rem 1.3rem; margin-top: .8rem; color: var(--plum); font-size: .9rem; }
 
 .reference-list { display: grid; gap: .65rem; margin: 0; padding-left: 1.15em; }
@@ -106,6 +110,18 @@ figcaption { font-size: .91rem; line-height: 1.5; }
 .contributions div { padding-top: .75rem; border-top: 1px solid var(--line); }
 .contributions dt { font-weight: 700; }
 .contributions dd { margin-top: .25rem; }
+.evaluation-body { max-width: 74ch; }
+.evaluation-grid { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: 1.4rem; align-items: start; margin-top: 1rem; }
+.fit-table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; text-align: left; }
+.fit-table caption { margin-bottom: .4em; font-weight: 700; text-align: left; }
+.fit-table :is(th, td) { padding: .3em .35em; border-bottom: 1px solid var(--line); }
+.evaluation-grid figcaption { margin-top: .4em; }
+.evaluation-results { display: grid; gap: .75rem; margin: 0; }
+.evaluation-results dt { font-weight: 700; }
+.evaluation-results dd { margin: .15rem 0 0; }
+@media screen and (max-width: 660px) {
+  .evaluation-grid { grid-template-columns: 1fr; }
+}
 .site-footer { background: var(--plum-deep); color: var(--paper); }
 .footer-inner { min-height: 90px; }
 
@@ -146,13 +162,18 @@ figcaption { font-size: .91rem; line-height: 1.5; }
   :root { background: white; color: #201b1e; }
   body { font-size: 9.8pt; line-height: 1.28; }
   .shell { width: auto; }
-  .site-header, .hero-figure, .hero-action, .site-footer, .angle-picker, .evidence-links, .skip-link { display: none !important; }
+  .site-header, .hero-action, .site-footer, .angle-picker, .evidence-links, .skip-link { display: none !important; }
   .hero, .results { background: white; color: inherit; padding: 0; }
   .hero-inner, .chapter, .result-notes { display: block; padding: 0; border: 0; }
   .hero h1 { font-size: 38pt; color: var(--plum); }
   .hero-subtitle { margin-top: 3pt; font-size: 21pt; }
   .hero-description { display: none; }
   .hero-meta { display: block; font-size: 9pt; margin-top: 6pt; color: inherit; }
+  .hero-inner { display: grid; grid-template-columns: minmax(0, 1fr) 2.5in; gap: 12pt; align-items: center; }
+  .hero-plates { background: white; border-radius: 0; }
+  .hero-plates img { max-height: 1.5in; object-fit: contain; }
+  .hero-figure figcaption { color: var(--muted); margin-top: 2pt; }
+  .deliverable-links { gap: 2pt 9pt; margin-top: 4pt; }
   h2 { font-size: 22pt; margin-bottom: 5pt; }
   h3 { font-size: 11pt; }
   h2, h3 { break-after: avoid; }
@@ -161,24 +182,25 @@ figcaption { font-size: .91rem; line-height: 1.5; }
   .abstract > p { font-size: inherit; line-height: inherit; }
   .chapter-body p, .chapter-body p + p { margin-top: 4pt; }
   .chapter-body h3:not(:first-child) { margin-top: 8pt; }
-  .results { break-before: page; }
-  .results > .shell {
-    display: grid;
-    grid-template-columns: minmax(0, 2.1fr) repeat(2, minmax(0, 1fr));
-    column-gap: 12pt;
-    align-items: start;
-  }
-  .results-header, .result-notes { grid-column: 1 / -1; }
+  #lessons { break-before: page; }
+  .results { margin-top: 9pt; }
   .results-header { margin-bottom: 5pt; }
   .study-header { margin-bottom: 4pt; }
   .results-header p, .study-header p, figcaption { font-size: 8.4pt; line-height: 1.25; }
-  .size-study { margin-bottom: 0; }
+  .size-study { margin-bottom: 12pt; }
+  .size-plates { max-width: 6in; margin-inline: auto; }
   .size-plate span { font-size: 21pt; }
-  .feature-figures { display: contents; }
+  .feature-figures { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12pt; }
   .size-study > figcaption, .feature-figures figcaption { margin-top: 3pt; }
   figure { break-inside: avoid; }
-  .result-notes { margin-top: 9pt; }
+  .result-notes { display: grid; grid-template-columns: minmax(0, 1fr) 2.45in; gap: 12pt; margin-top: 9pt; break-inside: avoid; }
   .result-notes h3 { margin-bottom: 3pt; }
+  .evaluation { break-before: page; margin-top: 0; }
+  .evaluation-body { max-width: none; }
+  .evaluation-grid { grid-template-columns: 2.4in minmax(0, 1fr); gap: 12pt; margin-top: 7pt; }
+  .evaluation-results { gap: 4pt; }
+  .evaluation-results dd { margin-top: 1pt; }
+  .evaluation .evidence-links { display: flex !important; font-size: 8pt; gap: 2pt 8pt; margin-top: 4pt; }
   .references, .team { margin-top: 9pt; font-size: 9pt; }
   .reference-list { gap: 2pt; }
   .contributions { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4pt 12pt; }

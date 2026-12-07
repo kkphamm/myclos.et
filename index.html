@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="The CS184 final report for myclos.et, an interactive 3D fitting room with adjustable bodies and real-time cloth simulation.">
   <title>myclos.et | CS184 Final Report</title>
+  <link rel="canonical" href="https://kkphamm.github.io/myclos.et/">
   <link rel="preload" href="assets/InstrumentSerif.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="report.css">
   <script src="report.js" defer></script>
@@ -36,36 +37,45 @@
           <div class="hero-meta">
             <p>UC Berkeley CS184 · Fall 2026 Final Report</p>
             <p>Kenny Pham, Aiden Solomon, Jeslyn Nguyen, Junehee Lee</p>
+            <nav class="deliverable-links" aria-label="Final deliverables">
+              <a href="https://kkphamm.github.io/myclos.et/">Report website</a>
+              <span>Final slides pending</span>
+              <span>Final team video pending</span>
+            </nav>
           </div>
         </div>
         <figure class="hero-figure">
           <div class="hero-plates">
-            <img src="evidence/final/hero/feminine-classic-ribbed-tank-and-mermaid-front.png" width="600" height="800" alt="Feminine fitting model wearing an ivory ribbed tank and green mermaid skirt." fetchpriority="high">
-            <img src="evidence/final/hero/masculine-classic-supima-tee-and-jorts-front.png" width="600" height="800" alt="Masculine fitting model wearing a sand-colored tee and denim shorts." fetchpriority="high">
+            <img src="evidence/final-current/hero-crew-and-denim.webp" width="600" height="800" alt="Feminine fitting model wearing a peach crew neck tee and blue denim shorts." fetchpriority="high">
+            <img src="evidence/final-current/hero-masculine.webp" width="600" height="800" alt="Masculine fitting model wearing a sand-colored tee and denim shorts." fetchpriority="high">
           </div>
-          <figcaption><span>Ribbed tank + mermaid skirt</span><span>Supima tee + denim shorts</span></figcaption>
+          <figcaption><span>Crew neck tee + denim shorts</span><span>Supima tee + denim shorts</span></figcaption>
         </figure>
       </div>
     </header>
 
     <section class="shell chapter abstract" id="abstract" aria-labelledby="abstract-title">
       <h2 id="abstract-title">Abstract</h2>
-      <p>We built myclos.et, a desktop fitting room that visualizes how the same garment hangs on different bodies. Users adjust five body measurements and arm lift, assemble outfits from 24 built-in styles, and switch between S, M, and L. A CPU mass–spring solver drapes size-chart-driven patterns over two deformable fitting models, and an OpenGL viewer makes silhouette and relative stretch visible. Our results show changes in hem position and ease at a fixed camera scale, as well as cloth re-draping during body edits. The simulation supports visual fit comparisons. Its measurements and contact approximations are insufficient for sizing recommendations.</p>
+      <p>myclos.et is a desktop fitting room for exploring how clothes hang on different bodies. Users adjust five body measurements and arm lift, then compare 24 selectable garments in S, M, and L. A CPU mass–spring solver drapes size-chart patterns over two adjustable models. An OpenGL viewer shows silhouette, relative stretch, and movement under wind. We measured fit and re-draping across body sizes and evaluated the cost of improving solver and collision resolution.</p>
     </section>
 
     <section class="shell chapter" id="approach" aria-labelledby="approach-title">
       <h2 id="approach-title">Technical approach</h2>
       <div class="chapter-body">
+        <h3>Starting point and team work</h3>
+        <p>We began with an <a href="https://github.com/kkphamm/myclos.et/tree/2f8bf8a">AI-assisted fitting-room prototype</a> informed by the mass–spring sheet in <a href="https://cs184.eecs.berkeley.edu/fa26/hw/hw4/">CS184 HW4</a>. Our team integrated adjustable Blender Studio figures, extended size-chart patterns and outfit layers, added arm lift, walking contact, and tee imports, and improved live edits and closet previews. The final app supports sleeves and trousers beyond the sleeveless patterns in our proposal.</p>
+
         <h3>From measurements to meshes</h3>
-        <p>We started from an AI-assisted prototype informed by the mass–spring sheet in CS184 HW4. The final app uses two Blender Studio meshes in an A-pose, with three presets per model. Height changes vertical proportions while preserving width and depth. Chest, waist, and hip adjustments blend through neighboring cross-sections, and shoulder edits spread across the collar while retaining the shape of the hands. Arm lift rotates both arms at the shoulder. The same deformed skin provides the rendered body, tape measurements, and collision geometry, so users can compare the slider values with what they see.</p>
-        <p>Garment meshes start with front and back panels that share particles at the seams. Each size has its own rest dimensions derived from published finished-garment charts. We draft the chest ring from twice the flat chest width and use skirt circumference and length to shape the skirt panels. The project grew beyond the proposed sleeveless patterns. Sleeves attach to armholes, and trousers split at a shared crotch with separate inseams. The desktop app can also draft supported UNIQLO crew-neck tees from the product chart, with manual entry as a fallback.</p>
+        <p>Each A-pose figure has three presets. Height scales the vertical proportions. Girth adjustments blend through neighboring cross-sections, shoulder edits spread across the collar, and arm lift rotates both arms at the shoulder. The deformed skin also supplies the tape measurements and body contact geometry.</p>
+        <p>Front and back garment panels share seam particles. Each size has its own rest dimensions. The chest ring uses twice the published flat width. Sleeves attach to armholes, and trousers split at a shared crotch into separately drafted inseams. The app can import compatible UNIQLO crew-neck size charts or accept the measurements manually. The Berkeley sweatshirt combines published body dimensions with estimated sleeve lengths.</p>
 
         <h3>Drape, contact, and motion</h3>
-        <p>Structural, shear, and bending springs apply Hooke forces to equal-mass particles. The solver takes damped Verlet steps at 120 Hz and uses five correction passes per step. Following Provot’s strain-limiting idea, we cap spring extension and add tension-only tethers to carry garment weight to supports such as straps and waistbands. Wind loads each triangle according to its orientation and varies with deterministic gusts. The relative-stretch overlay averages positive surface-edge elongation at each vertex, using the same 0–30% color scale across views.</p>
-        <p>HW4’s primitive collisions and particle hashing were a starting point. We use a distance field derived from the adjustable skin and a spatial hash for nearby cloth particles. Shoulder and hip crossings exposed a gap in vertex-only contact: a triangle can intersect the body between clear vertices. We added edge and face-center contact samples, seated tank straps on the shoulders, and used the draped lower garment as contact geometry near the waist and hips. Compared with Bridson, Fedkiw, and Anderson’s robust collision treatment, our solver uses discrete samples and sliding damping. This keeps contact practical during interactive edits and leaves some intersections possible.</p>
+        <p>Structural, shear, and bending springs apply Hooke forces to equal-mass particles. We use damped Verlet integration at 120 Hz and five correction passes per step. Following Provot, each pass limits spring strain. Tension-only tethers carry fabric weight to straps and waistbands. Wind loads triangles by orientation and adds repeatable gusts. The stretch overlay averages positive surface-edge elongation at each vertex on a shared 0–30% scale.</p>
+        <p>Near the skin, the distance field samples exact point-to-triangle distances. Two chamfer sweeps extend those distances and ray-crossing parity supplies the sign. The solver pushes cloth to a small clearance along the field gradient. The default grid uses about 192 cells across the longest axis to balance contact accuracy against the cost of rebuilding the field during a body edit.</p>
+        <p>We use a signed distance field of the adjustable skin for body contact and a spatial hash for cloth self-contact. Edge and face-center samples catch crossings between vertices, and the draped lower garment supports the top near the waist. Our discrete samples and sliding damping use a subset of the contact ideas described by Bridson, Fedkiw, and Anderson. The simulator can still miss a crossing between samples. For walking trousers, the renderer checks the smoothed fabric against the posed skin and preserves the simulated clearance near the cuff.</p>
 
-        <h3>What we learned</h3>
-        <p>Body edits looked discontinuous when treated as new fittings. We transfer both cloth position and motion history to the changed body, then let the solver settle the garment again. We moved body rebuilds and closet preview simulation off the UI thread. Previews are keyed by body measurements, pose, and garment size so a thumbnail corresponds to the fit it depicts. We learned to compare sizes at a fixed camera scale and test mesh intersections independently: a clean-looking screenshot, a clear set of vertices, and a low stretch value each answer different questions.</p>
+        <h3 id="lessons">Problems and lessons</h3>
+        <p>Body edits originally interrupted the drape, so we now carry both cloth position and motion history into the changed body. Background rebuilds and fit-keyed preview caching keep the interface responsive. Skin could show through at shoulders, hips, and hems, especially where a triangle crossed the body between clear vertices. We learned to keep the camera fixed for size comparisons and to use independent triangle tests alongside screenshots and stretch values.</p>
       </div>
     </section>
 
@@ -73,7 +83,7 @@
       <div class="shell">
         <header class="results-header">
           <h2 id="results-title">Results</h2>
-          <p>Final captures from the desktop app.</p>
+          <p>Fresh captures from the final desktop build.</p>
         </header>
 
         <figure class="size-study">
@@ -89,9 +99,9 @@
             </div>
           </div>
           <div class="size-plates" id="size-plates">
-            <div class="size-plate"><img src="evidence/final/hero/feminine-classic-one-piece-ut-small-170-front.png" width="600" height="800" alt="Front view of the size S tee." loading="lazy"><span>S</span></div>
-            <div class="size-plate"><img src="evidence/final/hero/feminine-classic-one-piece-ut-medium-170-front.png" width="600" height="800" alt="Front view of the size M tee." loading="lazy"><span>M</span></div>
-            <div class="size-plate"><img src="evidence/final/hero/feminine-classic-one-piece-ut-large-170-front.png" width="600" height="800" alt="Front view of the size L tee." loading="lazy"><span>L</span></div>
+            <div class="size-plate"><img src="evidence/final-current/tee-small-front.webp" width="600" height="800" alt="Front view of the size S tee." loading="lazy"><span>S</span></div>
+            <div class="size-plate"><img src="evidence/final-current/tee-medium-front.webp" width="600" height="800" alt="Front view of the size M tee." loading="lazy"><span>M</span></div>
+            <div class="size-plate"><img src="evidence/final-current/tee-large-front.webp" width="600" height="800" alt="Front view of the size L tee." loading="lazy"><span>L</span></div>
           </div>
           <p class="sr-only" id="angle-status" role="status"></p>
           <figcaption>Figure 1. The body and camera scale stay fixed across all three sizes. The larger tee hangs lower and has a looser silhouette around the torso.</figcaption>
@@ -99,22 +109,53 @@
 
         <div class="feature-figures">
           <figure>
-            <a href="evidence/final/stretch.png" aria-label="Open the full-size stretch heatmap screenshot"><img src="evidence/final/stretch.png" width="2560" height="1600" alt="Fitting room with a relative-stretch overlay showing more stretch around the waist than the hem." loading="lazy"></a>
+            <a href="evidence/final-current/stretch.webp" aria-label="Open the stretch heatmap capture"><img src="evidence/final-current/stretch.webp" width="1440" height="900" alt="Fitting room showing the relative-stretch overlay on a tank and skirt." loading="lazy"></a>
             <figcaption><strong>Figure 2. Relative stretch.</strong> The overlay maps elongation from teal through amber to red. The colors represent simulated strain.</figcaption>
           </figure>
           <figure>
-            <a href="evidence/final/store.png" aria-label="Open the full-size closet screenshot"><img src="evidence/final/store.png" width="2560" height="1600" alt="Closet view with thumbnails of four garments simulated on the current fitting model." loading="lazy"></a>
+            <a href="evidence/final-current/closet.webp" aria-label="Open the closet capture"><img src="evidence/final-current/closet.webp" width="1440" height="733" alt="Closet view showing two garment previews on the current fitting model." loading="lazy"></a>
             <figcaption><strong>Figure 3. The closet.</strong> Cached thumbnails show garments on the selected body before the user opens them in Try On.</figcaption>
           </figure>
         </div>
 
         <div class="result-notes">
-          <h3>Fit checks and limits</h3>
           <div>
-            <p>An independent tape on the visible masculine Classic mesh measured a 98.93 cm chest and 82.02 cm waist against targets of 99 and 82 cm. The archived prototype’s mesh checks reported no crossings across 198 static fits and 230 sampled edit and wind frames. Five static fits reached the six-second settling cap. Those runs cover an earlier garment library. In the current build, the small ribbed tank draped to 60.07 cm in back length against a chart target of 57.79 cm. That gap shows why checking dimensions on the rest pattern and measuring the draped garment are separate tests.</p>
-            <p class="evidence-links"><a href="evidence/form-measurements.csv">Body tapes</a><a href="evidence/fit-check.csv">Static checks</a><a href="evidence/fit-edits.csv">Edit checks</a><a href="evidence/final/arm-lift.png">Arm lift capture</a></p>
+            <h3>Walking contact</h3>
+            <p>We checked 3,156 sampled poses for Cargo Jogger Pants and Easy Wide Pants in the landing-page walk and Demo. The rendered cloth cleared the skin in these checks, which covered both Classic figures in M plus S and L on each garment’s native figure. These results test visible garment contact. Sizing recommendations would require validation against physical garments.</p>
           </div>
+          <figure>
+            <img src="evidence/final-current/demo-walk.webp" width="1440" height="900" alt="The current app in Demo mode, with the fitting model mid-stride in a purple tee and trousers." loading="lazy">
+            <figcaption>Walking Demo in the current native app.</figcaption>
+          </figure>
         </div>
+      </div>
+    </section>
+
+    <section class="shell chapter evaluation" id="evaluation" aria-labelledby="evaluation-title">
+      <h2 id="evaluation-title">Controlled evaluation</h2>
+      <div class="evaluation-body">
+        <p>We tested a macOS Release build on an Apple M5 Pro. The fit benchmark uses the same test garment and arm pose with wind off. Settling requires half a simulated second below 1 cm/s RMS cloth speed, with a six-second cap. Timings come from single runs under concurrent machine load.</p>
+        <div class="evaluation-grid">
+          <figure>
+            <table class="fit-table">
+              <caption>95th-percentile torso stretch</caption>
+              <thead><tr><th scope="col">Body</th><th scope="col">S</th><th scope="col">M</th><th scope="col">L</th></tr></thead>
+              <tbody>
+                <tr><th scope="row">Classic</th><td>16.8%</td><td>13.9%</td><td>12.6%</td></tr>
+                <tr><th scope="row">Compact</th><td>14.2%</td><td>12.1%</td><td>11.3%</td></tr>
+                <tr><th scope="row">Tall</th><td>29.8%</td><td>21.1%</td><td>17.7%</td></tr>
+              </tbody>
+            </table>
+            <figcaption>Tall/S reached the six-second cap.</figcaption>
+          </figure>
+          <dl class="evaluation-results">
+            <div><dt>Fit and body edits</dt><dd>Eight of nine full-detail fits settled. Size M torso p95 stretch rose from 12.1% on Compact to 21.1% on Tall. Exact mesh checks found zero crossings at all nine endpoints and in 37 samples of a 74–90 cm waist edit.</dd></div>
+            <div><dt>Solver cost</dt><dd>1,542 to 6,062 cloth vertices raised median step time from 1.13 to 5.06 ms. Seventeen of 18 timestep and stiffness settings settled. At full detail and nominal stiffness, 120 to 240 Hz reduced p95 stretch from 15.35% to 12.35% and raised cost from 650 to 1,176 ms per simulated second.</dd></div>
+            <div><dt>Collision field</dt><dd>On 4,364 probes at ±3 mm, disagreement with exact mesh parity fell from 16.0% at 96 cells to 5.5% at 192 and 1.5% at 288. Build times on Tall were 8.5, 14.4, and 21.3 ms.</dd></div>
+            <div><dt>Native app</dt><dd>Default Try On completed 52.6 frames/s in a hidden 2,560 × 1,600 OpenGL window. Cold closet builds took 11.4 s for nine women’s items and 15.9 s for 15 men’s items. Reopening the women’s closet reused all previews on the first frame.</dd></div>
+          </dl>
+        </div>
+        <p class="evidence-links"><a href="evidence/evaluation/fit-detail-2.csv">Fit grid data</a><a href="evidence/evaluation/live-exact.csv">Live-edit geometry</a><a href="evidence/evaluation/solver-sweep.csv">Solver sweep</a><a href="evidence/evaluation/field-sweep.csv">Field sweep</a><a href="evidence/evaluation/frame-times.csv">Frame times</a><a href="evidence/evaluation/reproduce.zip">Reproduction sources</a></p>
       </div>
     </section>
 
