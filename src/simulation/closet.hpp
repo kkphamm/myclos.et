@@ -93,6 +93,7 @@ private:
     Vec3 projectRest(Vec3 p,float clearance) const;
     Vec3 bodyMotion(Vec3 p) const;
     float shoulderSeat(Vec3 p) const;
+    Vec3 teeShoulderAnchor(Vec3 p) const;
     void updateAnchors();
     void computeArmWeights(const Mesh& neutralSkin);
     void moveLegs(float degrees);

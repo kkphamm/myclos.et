@@ -10,7 +10,10 @@ Two changes in `a50dc72` are still experimental. The tee collar now uses even an
 
 ## Remaining issues
 
-### Crease from the crew neck into the shoulder
+### Crease from the crew neck into the shoulder (resolved)
+
+Resolved: keeps the even-angle collar sampling, gives the shoulder bridge more depth at the neckline and uses fewer bridge rows. This removes the measured self-overlaps on 455365 and 422992 and the dark notch at the collar-shoulder join.
+
 
 The beige SUPIMA tee, product `455365`, shows a sharp crease and small dark marks where the collar joins the shoulder at an oblique camera angle. Similar marks are visible on other tees. Earlier shadow tests removed speckling but left the underlying shape. The collar resampling experiment made some views smoother and made the line more visible in another view.
 

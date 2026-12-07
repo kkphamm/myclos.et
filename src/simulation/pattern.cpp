@@ -204,6 +204,7 @@ void Simulation::draftPanels() {
     const float panelDepth=oversized?.57f:(tee?.66f:.72f);
     const float ellipse=ellipsePerimeter(perimeter,panelDepth);
     const float neckHalf=oversized?.080f:.075f;
+    constexpr float neckSideDepth=.024f;
     const float stature=.01f*body.height;
     const float hps=contact.shoulderHeight(stature*.045f,-.025f,stature*.88f,stature*.845f);
     const float offset=supportOffset(body,contact);
@@ -344,14 +345,14 @@ void Simulation::draftPanels() {
             } else if(k<=inner) {
                 float t=(k-outer)/(inner-outer);
                 rim={side*(shoulderX+(neckHalf-shoulderX)*t),shoulderY+(neckY-shoulderY)*t,
-                     front*blend(.050f,.018f,t)};
+                     front*blend(.050f,neckSideDepth,t)};
             } else {
                 // Use even angular spacing around the opening. Uniform lateral spacing
                 // leaves a long first edge where the collar turns into the shoulder.
                 const float angle=(pi*.5f)*(k-inner)/(halfCols*.5f-inner);
                 const float arc=std::sin(angle);
                 rim={side*neckHalf*std::cos(angle),neckY-(front>0?.024f:.006f)*arc,
-                     front*(.018f+(front>0?.054f:.029f)*arc)};
+                     front*blend(neckSideDepth,front>0?.072f:.047f,arc)};
             }
             float ratio=float(row-bustRow)/(rows-bustRow);
             Vec3 chest=cloth.positions[id(bustRow,c)];
@@ -392,7 +393,8 @@ void Simulation::draftPanels() {
         for(int c=0;c<perimeter;++c) anchorIndices.push_back(id(rows,c));
     } else {
         // Bridge each shoulder between front and back. The unbridged edges form neck and armholes.
-        const int across=(tee?8:4)*detail;
+        // A narrow tee bridge buckles if its front-to-back edges are packed around the pins.
+        const int across=tee?2*(1+detail):4*detail;
         const int columns=inner-outer+1;
         for(int side: {0,1}) {
             int bridge[8*detail+1][6*detail+1];
@@ -410,7 +412,14 @@ void Simulation::draftPanels() {
                     // A strap is drafted at the height where its anchors will rest, so it lies flat on the shoulder.
                     const float crown=tee ? mid.y+innerCap+(outerCap-innerCap)*outwards
                                           : shoulderSeat({mid.x+std::copysign(.002f*(body.shoulder-40.f),mid.x),0,mid.z})-offset;
-                    p.y+=(crown-mid.y)*std::sin(pi*t);
+                    const float rise=std::sin(pi*t);
+                    p.y+=(crown-mid.y)*rise;
+                    if(tee) {
+                        // Match the drafted crown to the anchor height and fade toward the sleeve.
+                        const float fit=smoothBetween(0,.045f,shoulderX-std::abs(mid.x));
+                        const float seat=teeShoulderAnchor({mid.x,crown+offset,mid.z}).y;
+                        p.y+=(seat-offset-crown)*rise*fit;
+                    }
                     bridge[j][k]=int(cloth.positions.size()); cloth.positions.push_back(p);
                     // A tank strap rests on the shoulder across its whole width. A tee hangs from its seam line.
                     if(tee ? j==across/2 && std::abs(p.x)<.165f : true) anchorIndices.push_back(bridge[j][k]);

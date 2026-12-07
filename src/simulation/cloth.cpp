@@ -223,6 +223,13 @@ float Simulation::shoulderSeat(Vec3 p) const {
     return (std::isfinite(seat)?seat:.0082f*body.height)+clearance;
 }
 
+Vec3 Simulation::teeShoulderAnchor(Vec3 p) const {
+    p.x*=body.shoulder/40.f;
+    // Let the free bridge triangles clear the shoulder without dipping into a pinned row.
+    p.y=contact.shoulderHeight(p.x,p.z,.0089f*body.height,p.y)+.005f;
+    return p;
+}
+
 void Simulation::updateAnchors() {
     const auto& design=*garment;
     const float offset=supportOffset(body,contact);
@@ -236,9 +243,7 @@ void Simulation::updateAnchors() {
             p=contact.project(p,gap);
         } else {
             if(design.tee()) {
-                p.x*=body.shoulder/40.f;
-                float seat=contact.shoulderHeight(p.x,p.z,.0089f*body.height,std::numeric_limits<float>::quiet_NaN());
-                p.y=(std::isfinite(seat)?seat:.0082f*body.height)+clearance;
+                p=teeShoulderAnchor({p.x,.0082f*body.height,p.z});
             } else {
                 p.x+=std::copysign(1.f,p.x)*.002f*(body.shoulder-40.f);
                 p.y=shoulderSeat(p);

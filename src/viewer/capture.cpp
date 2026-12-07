@@ -298,8 +298,8 @@ void captureFitReport(const std::filesystem::path& directory,bool heroes) {
 void captureFabricReport(const std::filesystem::path& directory,std::string_view onlyProduct) {
     using cloth_math::operator-;
     struct Sample { const char* product; bool male; };
-    constexpr Sample samples[]={{"422992",true},{"433399",true},{"441601",true},{"427391",false},
-                                {"434431",false},{"445974",false},{"452112",true},{"435870",false},
+    constexpr Sample samples[]={{"455365",true},{"422992",true},{"433399",true},{"441601",true},
+                                {"427391",false},{"434431",false},{"445974",false},{"452112",true},{"435870",false},
                                 {"484209",true},{"436604",false}};
     if(!onlyProduct.empty() && std::none_of(std::begin(samples),std::end(samples),
        [&](const Sample& sample) { return onlyProduct==sample.product; }))
@@ -331,6 +331,7 @@ void captureFabricReport(const std::filesystem::path& directory,std::string_view
         save("front",{0,0,1});
         save("side",{cloth_math::pi*.5f,0,1});
         save("detail",{0,.025f,2.5f,item->bottom()});
+        if(item->tee()) save("collar-oblique",{.8f,.025f,2.5f});
 
         auto calm=sim;
         double squared=0;
