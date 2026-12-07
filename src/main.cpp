@@ -45,7 +45,7 @@ int main(int argc,char** argv) {
     IMGUI_CHECKVERSION();ImGui::CreateContext();
     ImGui::GetIO().ConfigFlags|=ImGuiConfigFlags_NavEnableKeyboard;
     ImGui::GetIO().IniFilename=nullptr;
-    closet::initStyle(cd );
+    closet::initStyle();
     ImGui_ImplGlfw_InitForOpenGL(window,true);
     // Slow wheel and trackpad scrolling: ImGui's default step feels too fast on macOS.
     // The zoom in fitting_view.cpp is scaled up by the same factor so it keeps its speed.
