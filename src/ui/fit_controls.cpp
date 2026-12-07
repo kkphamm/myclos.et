@@ -16,9 +16,11 @@ void section(const char* name) {
 }
 void rule() { gap(5); ImGui::Separator(); gap(6); }
 
+} // namespace
+
 // Reads like a menu line: optional number, name, a rule leading to the value.
-void slider(const char* name,float& value,float low,float high,const char* format,bool integral=true,
-            float displayScale=1,int number=0) {
+void slider(const char* name,float& value,float low,float high,const char* format,bool integral,
+            float displayScale,int number) {
     ImGui::PushID(name);
     auto* dl=ImGui::GetWindowDrawList();
     const ImVec2 p=ImGui::GetCursorScreenPos();
@@ -68,6 +70,8 @@ void toggle(const char* name,bool& state) {
     dl->AddCircleFilled({state?r-9:r-23,y},6,white,20);
     focusOutline(dl,p,{r,p.y+25},4);
 }
+
+namespace {
 
 void outfitRow(Ui& ui,int slot) {
     bool bottom=slot==1;

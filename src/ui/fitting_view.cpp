@@ -49,17 +49,20 @@ void tryOn(Ui& ui,unsigned texture,float width,float height) {
         if(texture) dl->AddImageRounded(texture,top,end,{0,1},{1,0},white,14);
     }
     if(ui.demo) {
-        // A small switch keeps the stretch heatmap one click away during the walk. It is submitted
-        // before the orbit area so it wins clicks where they overlap.
-        const ImVec2 p(top.x+24,end.y-48);
-        ImGui::SetCursorScreenPos(p);
-        if(ImGui::InvisibleButton("Demo stretch",{110,26},ImGuiButtonFlags_EnableNav)) ui.heatmap=!ui.heatmap;
-        if(ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-        label(dl,{p.x,p.y+4},sans,15,ink,"Stretch");
-        const float r=p.x+110,y=p.y+13;
-        dl->AddRectFilled({r-32,y-9},{r,y+9},ui.heatmap?wine:IM_COL32(132,123,128,255),9);
-        dl->AddCircleFilled({ui.heatmap?r-9:r-23,y},6,white,20);
-        focusOutline(dl,p,{r,p.y+26},4);
+        // Stretch and wind, stacked as on the Fit panel, in a small card over the walk. A child
+        // window takes clicks ahead of the orbit area underneath it.
+        constexpr float cardW=250,cardH=92;
+        ImGui::SetCursorScreenPos({top.x+20,end.y-cardH-20});
+        ImGui::PushStyleColor(ImGuiCol_ChildBg,IM_COL32(250,247,242,235));
+        ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding,10);
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding,{14,12});
+        ImGui::BeginChild("Demo controls",{cardW,cardH},ImGuiChildFlags_AlwaysUseWindowPadding,
+                          ImGuiWindowFlags_NoScrollbar|ImGuiWindowFlags_NoScrollWithMouse);
+        toggle("relative stretch",ui.heatmap);
+        slider("wind",ui.strength,0.f,3.f,"%.1f",false);
+        ImGui::EndChild();
+        ImGui::PopStyleVar(2);
+        ImGui::PopStyleColor();
         if(ui.heatmap) stretchLegend(dl,top.x+24,top.y+24);
     }
     ImGui::SetCursorScreenPos(top);
