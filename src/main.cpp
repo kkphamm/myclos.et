@@ -16,9 +16,10 @@ int main(int argc,char** argv) {
     const bool heroes=argc==3 && std::string(argv[1])=="--hero-report";
     const bool fitReport=heroes || (argc==3 && std::string(argv[1])=="--fit-report");
     const bool sliderReport=argc==3 && std::string(argv[1])=="--slider-report";
-    if(fitReport || sliderReport || (argc==3 && std::string(argv[1])=="--capture")) captures=argv[2];
+    const bool fabricReport=(argc==3 || argc==4) && std::string(argv[1])=="--fabric-report";
+    if(fabricReport || fitReport || sliderReport || (argc==3 && std::string(argv[1])=="--capture")) captures=argv[2];
     else if(argc>1 && std::string(argv[1]).rfind("-psn_",0)!=0){
-        std::cerr<<"Usage: mycloset [--capture DIRECTORY | --hero-report DIRECTORY | --fit-report DIRECTORY | --slider-report DIRECTORY]\n";return 2;
+        std::cerr<<"Usage: mycloset [--capture DIRECTORY | --hero-report DIRECTORY | --fit-report DIRECTORY | --slider-report DIRECTORY | --fabric-report DIRECTORY [PRODUCT]]\n";return 2;
     }
     glfwSetErrorCallback([](int,const char* error){std::cerr<<error<<'\n';});
 #ifdef __APPLE__
@@ -44,7 +45,7 @@ int main(int argc,char** argv) {
     IMGUI_CHECKVERSION();ImGui::CreateContext();
     ImGui::GetIO().ConfigFlags|=ImGuiConfigFlags_NavEnableKeyboard;
     ImGui::GetIO().IniFilename=nullptr;
-    closet::initStyle();
+    closet::initStyle(cd );
     ImGui_ImplGlfw_InitForOpenGL(window,true);
     // Slow wheel and trackpad scrolling: ImGui's default step feels too fast on macOS.
     // The zoom in fitting_view.cpp is scaled up by the same factor so it keeps its speed.
@@ -55,6 +56,7 @@ int main(int argc,char** argv) {
     int status=0;
     try{
         if(fitReport) closet::captureFitReport(captures,heroes);
+        else if(fabricReport) closet::captureFabricReport(captures,argc==4?argv[3]:"");
         else if(sliderReport) closet::captureSliderReport(captures);
         else closet::runFittingRoom(window,captures);
     }

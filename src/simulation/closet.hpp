@@ -1,7 +1,6 @@
 #pragma once
 #include "contact.hpp"
 #include <array>
-#include <memory>
 #include <vector>
 
 namespace closet {
@@ -21,24 +20,6 @@ Mesh bodyMesh(Body body, bool masculine=false);
 struct Spring { int a,b; float rest, stiffness; bool surface; float strainLimit=.015f; };
 struct Item;
 struct FabricPreset;
-// Walking in place: arms and legs swing front to back about joints estimated from the skin weights.
-struct WalkRig {
-    struct ArmSplit { float at=1e9f, width=.006f; };
-    std::array<Vec3,2> shoulder{}, hip{}, knee{}; // index 0 is the -x side
-    float crotch=0, binLow=0, binSize=.02f;
-    std::vector<std::array<ArmSplit,2>> armSplit; // |x| past which a point follows the arm, per height bin
-};
-struct Walk {
-    std::shared_ptr<const WalkRig> rig;
-    float amount=0;
-    std::array<float,2> arm{}, leg{}, knee{}; // radians: limbs swing forward, knees bend back
-    static Walk at(std::shared_ptr<const WalkRig> rig,float phase,float amount);
-    bool active() const { return rig && amount>0; }
-    // Arm and leg influence from where a point sits on the figure, used for skin and cloth alike.
-    std::array<float,2> weight(Vec3 p) const;
-    Vec3 pose(Vec3 p,std::array<float,2> weight) const;
-    Vec3 unpose(Vec3 p,std::array<float,2> weight) const; // approximate inverse of pose
-};
 struct Simulation {
 #ifndef MYCLOSET_MESH_DETAIL
 #define MYCLOSET_MESH_DETAIL 1
@@ -54,8 +35,8 @@ struct Simulation {
     void step(float dt, float wind=0, float direction=0);
     void updateBody(Body b);
     void updateBody(Body b, const BodyContact& contact);
-    // Carries sleeves and trouser legs with the walking limbs; contact follows the pose until the next call.
-    void walkTo(const Walk& next);
+    void swingLegs(float degrees,const Mesh& neutralSkin);
+    void stopLegSwing();
     const FabricPreset& material() const { return *fabric; }
     const std::vector<int>& supports() const { return anchorIndices; }
     struct LimbBand { int first,count,side; Vec3 center; };
@@ -67,7 +48,6 @@ private:
     const Item* garment;
     const FabricPreset* fabric;
     BodyContact contact;
-    Walk walk, walkBefore; // the pose this step and the step before, for the body surface velocity
     struct Tether { int particle,anchor; float length; };
     std::vector<Tether> tethers;
     std::vector<int> anchorIndices, gridHeads, gridNext;
@@ -76,7 +56,10 @@ private:
     std::vector<unsigned char> anchored;
     std::vector<float> inverseEdgeCount;
     std::vector<float> armWeight; // Skin arm weight under each cloth vertex, for tops on a posed body.
+    std::vector<float> legInfluence; // Signed skin influence sampled in the neutral leg pose.
+    float legAngle=0;
     std::vector<Vec3> forces;
+    std::vector<float> restTriangleArea; // cached for wind pressure
     std::vector<LimbBand> limbBands;
     void draftPanels();
     void draftTrousers();
@@ -85,11 +68,10 @@ private:
     void addSleeve(std::vector<int> armhole,int side);
     float supportOffset(Body form,const BodyContact& fitted) const;
     Vec3 projectCloth(Vec3 p,float clearance) const;
-    Vec3 projectRest(Vec3 p,float clearance) const;
-    Vec3 bodyMotion(Vec3 p) const;
     float shoulderSeat(Vec3 p) const;
     void updateAnchors();
     void computeArmWeights(const Mesh& neutralSkin);
+    void moveLegs(float degrees);
     void selfContact();
     void updateStretch();
 };

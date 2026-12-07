@@ -14,6 +14,7 @@
 #include <ImageIO/ImageIO.h>
 #endif
 #include <algorithm>
+#include <cmath>
 #include <iostream>
 #include <iomanip>
 #include <limits>
@@ -26,6 +27,8 @@
 
 namespace closet {
 namespace {
+constexpr int firstWalkStage=15;
+
 void saveFrame(const std::filesystem::path& file,int w,int h,GLuint framebuffer=0) {
     std::vector<unsigned char> pixels(size_t(w)*h*4);
     glBindFramebuffer(GL_READ_FRAMEBUFFER,framebuffer);
@@ -169,6 +172,7 @@ CaptureReplay::CaptureReplay(const std::filesystem::path& directory) : directory
 
 void CaptureReplay::applyControls(Ui& ui) const {
     // Capture uses the same state transitions, renderer and cache as the controls.
+    if(!directory.empty() && stage==16) ui.heatmap=true; // second walk frame shows the demo Stretch switch on
     if(directory.empty() || renderedFrames!=2) return;
     if(stage==1){ui.body.waist=88; ui.yaw=.49f;}
     if(stage==2){ui.garmentSizes[0]=2; ui.heatmap=true; ui.wind=true;}
@@ -183,15 +187,27 @@ void CaptureReplay::applyControls(Ui& ui) const {
     if(stage==11){ui.wear(10); ui.yaw=2.75f;}
     if(stage==12){ui.wear(3); ui.remove(0); ui.yaw=.30f;}
     if(stage==13){ui.wear(8); ui.wear(6); ui.body.armAngle=maximumBody.armAngle;}
+    if(stage==14){ui.demo=true; ui.store=false;}
 }
 
-bool CaptureReplay::saveIfReady(bool previewsReady,int width,int height) {
-    if(directory.empty() || ++renderedFrames<14 || !previewsReady) return false;
-    const char* names[]={"try-on","waist-edit","stretch","store","skirt","store-warm","mens-closet","mens-try-on","pants-only","empty-outfit","oversized-outfit","jogger-outfit","skirt-only","arm-lift"};
+double CaptureReplay::clampWalkTime(double walkTime) const {
+    return stage>=firstWalkStage ? std::min(walkTime,nextWalkFrame) : walkTime;
+}
+
+bool CaptureReplay::saveIfReady(bool previewsReady,int width,int height,double walkTime) {
+    if(directory.empty()) return false;
+    const bool frameReady=stage<firstWalkStage ? ++renderedFrames>=14 : walkTime>=nextWalkFrame;
+    if(!frameReady || !previewsReady) return false;
+    const char* names[]={"try-on","waist-edit","stretch","store","skirt","store-warm","mens-closet","mens-try-on",
+                         "pants-only","empty-outfit","oversized-outfit","jogger-outfit","skirt-only","arm-lift","demo",
+                         "demo-walk-a","demo-walk-b"};
     const auto path=directory/(std::string(names[stage])+".png");
     saveFrame(path,width,height);
     std::cout<<"Captured "<<path.string()<<" ("<<width<<"x"<<height<<")\n";
     renderedFrames=0;
+    // Take the next full extension after demo.png, then the opposite extension.
+    if(stage==firstWalkStage-1) nextWalkFrame=std::floor(walkTime-.25)+1.25;
+    if(stage==firstWalkStage) nextWalkFrame+=.5;
     return ++stage==int(std::size(names));
 }
 
@@ -279,6 +295,66 @@ void captureFitReport(const std::filesystem::path& directory,bool heroes) {
     }
     renderer.release(target);
 }
+void captureFabricReport(const std::filesystem::path& directory,std::string_view onlyProduct) {
+    using cloth_math::operator-;
+    struct Sample { const char* product; bool male; };
+    constexpr Sample samples[]={{"422992",true},{"433399",true},{"441601",true},{"427391",false},
+                                {"434431",false},{"445974",false},{"452112",true},{"435870",false},
+                                {"484209",true},{"436604",false}};
+    if(!onlyProduct.empty() && std::none_of(std::begin(samples),std::end(samples),
+       [&](const Sample& sample) { return onlyProduct==sample.product; }))
+        throw std::invalid_argument("Product is outside the fabric report sample");
+    constexpr int width=900,height=1200,windSteps=120;
+    std::filesystem::create_directories(directory);
+    Renderer renderer;
+    Target target;
+    std::cout<<"product,rest_steps,settled,wind_rms_displacement_mm,wind_peak_displacement_mm\n"
+             <<std::fixed<<std::setprecision(3);
+    for(const auto& sample:samples) {
+        const auto product=std::string_view(sample.product);
+        if(!onlyProduct.empty() && product!=onlyProduct) continue;
+        const bool male=sample.male;
+        const auto item=std::find_if(builtInItems.begin(),builtInItems.end(),
+                                     [&](const Item& candidate) { return product==candidate.productId; });
+        if(item==builtInItems.end()) throw std::runtime_error("Fabric sample is missing from the catalog");
+        const Body body=(male?masculinePresets:presets)[0];
+        const auto avatar=bodyMesh(body,male);
+        const auto display=displayBodyMesh(avatar,male,body.height);
+        const auto hair=displayHair(avatar,male);
+        Simulation sim(body,int(item-builtInItems.begin()),1,male,fittingContact(avatar,male));
+        bool settled=false;
+        const int steps=settle(sim,settled);
+        auto save=[&](const char* view,Camera camera) {
+            renderer.draw(target,width,height,display,body.height,&sim,nullptr,camera,false,&hair);
+            saveFrame(directory/(std::string(product)+'-'+view+".png"),width,height,target.framebuffer);
+        };
+        save("front",{0,0,1});
+        save("side",{cloth_math::pi*.5f,0,1});
+        save("detail",{0,.025f,2.5f,item->bottom()});
+
+        auto calm=sim;
+        double squared=0;
+        float peak=0;
+        for(int step=1;step<=windSteps;++step) {
+            sim.step(stepDt,1.2f,.8f);
+            calm.step(stepDt);
+            for(std::size_t i=0;i<sim.cloth.positions.size();++i) {
+                const auto delta=sim.cloth.positions[i]-calm.cloth.positions[i];
+                const float displacement=cloth_math::dot(delta,delta);
+                squared+=displacement;
+                peak=std::max(peak,displacement);
+            }
+            if(step==20) save("wind-20",{0,0,1});
+        }
+        save("wind-120",{0,0,1});
+        if(!finiteState(sim) || !finiteState(calm)) throw std::runtime_error("Invalid fabric simulation");
+        std::cout<<product<<','<<steps<<','<<settled<<','
+                 <<1000.*std::sqrt(squared/(windSteps*sim.cloth.positions.size()))<<','
+                 <<1000.f*std::sqrt(peak)<<std::endl;
+    }
+    renderer.release(target);
+}
+
 void captureSliderReport(const std::filesystem::path& directory) {
     struct Slider { const char* name; float Body::* member; };
     constexpr Slider fields[]={{"height",&Body::height},{"chest",&Body::chest},{"waist",&Body::waist},

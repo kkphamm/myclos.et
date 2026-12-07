@@ -4,6 +4,7 @@
 #include "simulation/avatar.hpp"
 #include <iostream>
 #include <limits>
+#include <string>
 #include <string_view>
 
 namespace {
@@ -269,6 +270,64 @@ bool checkArmEdits() {
     return passed;
 }
 
+void checkWalk() {
+    constexpr float swing=23.f, roundTripTolerance=.00001f;
+    auto distance=[](Vec3 a,Vec3 b) {
+        const Vec3 d=subtract(a,b);
+        return std::sqrt(dot(d,d));
+    };
+    const LegSwing pose(Body{},swing);
+    const Vec3 left{-.09f,.30f,0},right{.09f,.30f,0};
+    if(pose.apply(left,LegSwing::influence(left.x,1)).z<=.1f ||
+       pose.apply(right,LegSwing::influence(right.x,1)).z>=-.1f ||
+       LegSwing::influence(0,1)!=0)
+        throw std::runtime_error("legs did not swing in opposite directions");
+    for(Vec3 foot:{left,right}) {
+        const float influence=LegSwing::influence(foot.x,.35f);
+        if(distance(pose.inverse(pose.apply(foot,influence),influence),foot)>roundTripTolerance)
+            throw std::runtime_error("partially weighted leg pose did not round-trip");
+    }
+
+    for(int item:{2,3,8}) {
+        const bool male=items[item].mens;
+        const Body body=(male?masculinePresets:presets)[0];
+        const Mesh skin=bodyMesh(body,male);
+        Simulation sim(body,item,1,male,fittingContact(skin,male));
+        auto require=[&](bool okay,const char* message) {
+            if(!okay) throw std::runtime_error(std::string(items[item].name)+": "+message);
+        };
+        for(int i=0;i<12;++i) sim.step(stepDt,1.3f);
+        const auto neutral=sim.cloth.positions, previous=sim.previous;
+        sim.swingLegs(swing,skin);
+        float reach=0;
+        for(size_t i=0;i<neutral.size();++i) {
+            reach=std::max(reach,distance(sim.cloth.positions[i],neutral[i]));
+            require(distance(subtract(sim.cloth.positions[i],sim.previous[i]),
+                             subtract(neutral[i],previous[i]))<roundTripTolerance,
+                    "posing injected velocity");
+        }
+        require(reach>.05f,"cloth did not follow the legs");
+        sim.swingLegs(-swing,skin);
+        sim.stopLegSwing();
+        for(size_t i=0;i<neutral.size();++i)
+            require(distance(sim.cloth.positions[i],neutral[i])<roundTripTolerance &&
+                    distance(sim.previous[i],previous[i])<roundTripTolerance,
+                    "clearing the pose did not restore the neutral state");
+
+        constexpr int frames=60;
+        for(int frame=0;frame<=frames;++frame) {
+            const double time=double(frame)/frames;
+            sim.swingLegs(swing*std::sin(float(time)*6.2831853f),skin);
+            const Gust gust=windGust(time,1.3f,float(.5*time));
+            sim.step(stepDt,gust.strength,gust.direction);
+            require(finiteState(sim),"nonfinite walking cloth");
+            for(const auto& edge:sim.springs) if(edge.surface)
+                require(distance(sim.cloth.positions[edge.a],sim.cloth.positions[edge.b])<2*edge.rest+.05f,
+                        "walking overstretched a cloth edge");
+        }
+    }
+}
+
 bool checkEdits() {
     std::cout<<"model,product,waist_cm,chest_cm,step_after_edit,crossing_pairs,inside_cloth_vertices\n";
     bool passed=true;
@@ -305,7 +364,8 @@ int main(int argc,char** argv) try {
     checkPredicates();
     if(argc==2 && std::string_view(argv[1])=="--outfits") return checkOutfits()?0:1;
     if(argc==2 && std::string_view(argv[1])=="--edits") return checkEdits()?0:1;
-    if(argc!=1 && !all) {std::cerr<<"Usage: mycloset_fit_check [--all|--edits|--outfits]\n"; return 2;}
+    if(argc==2 && std::string_view(argv[1])=="--walk") { checkWalk(); return 0; }
+    if(argc!=1 && !all) {std::cerr<<"Usage: mycloset_fit_check [--all|--edits|--outfits|--walk]\n"; return 2;}
     std::cout<<"preset,model,product,size,settling,crossing_cloth_faces,crossing_body_faces,crossing_pairs,inside_cloth_vertices\n";
     bool failed=false;
     for(int p=0;p<(all?int(presets.size()):1);++p) for(bool masculine:{false,true}) {

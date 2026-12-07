@@ -21,7 +21,7 @@ public:
     Renderer& operator=(const Renderer&)=delete;
     void draw(Target&, int width, int height, const Mesh& body, float heightCm,
               const Simulation* selected, const Simulation* other, Camera, bool heatmap,
-              const Hair* hair=nullptr);
+              const Hair* hair=nullptr, bool grayBackdrop=false,float bob=0);
     void release(Target&);
 private:
     struct Vertex { Vec3 p,n; float elongation, trim; Vec3 grain; };
@@ -32,7 +32,8 @@ private:
     unsigned lightFramebuffer=0, lightDepth=0, depthVao=0, depthProgram=0;
     unsigned shirtPrint=0;
     int studioWidth=0, studioHeight=0;
-    int modeLoc, cameraLoc, basisLoc, scaleLoc, focusLoc, colorLoc, footLoc, tailoringLoc, printTopLoc;
+    int modeLoc, cameraLoc, basisLoc, scaleLoc, focusLoc, colorLoc, footLoc, tailoringLoc, textileLoc, printTopLoc;
+    int grayBackdropLoc;
     void upload(const Mesh&, const Simulation*, const std::vector<float>*, const std::vector<Vec3>* grain=nullptr);
     void drawGarment(const Simulation&);
 };
