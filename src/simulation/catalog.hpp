@@ -3,7 +3,7 @@
 
 namespace closet {
 
-enum class Cut { Tank, Tee, OversizedTee, Skirt, Trousers, WideTrousers, Joggers };
+enum class Cut { Tank, Tee, OversizedTee, Skirt, Trousers, WideTrousers, Joggers, Sweatshirt };
 enum class Fabric {
     CottonJersey, HeavyJersey, FineJersey, AirismCotton, RibKnit, SmoothKnit,
     PerformanceKnit, MicroMesh, Denim, DenimJersey, StretchWoven, CottonTwill,
@@ -65,6 +65,7 @@ struct Item {
     Fabric fabric=Fabric::CottonJersey;
     bool hidden=false; // kept for tests and reports, left out of the closet and garment lists
     constexpr bool tee() const { return cut==Cut::Tee || cut==Cut::OversizedTee; }
+    constexpr bool sleeved() const { return tee() || cut==Cut::Sweatshirt; }
     constexpr bool pants() const { return cut==Cut::Trousers || cut==Cut::WideTrousers || cut==Cut::Joggers; }
     constexpr float supportFraction() const {
         if(cut==Cut::WideTrousers || cut==Cut::Skirt) return .610f;
@@ -97,7 +98,7 @@ constexpr GarmentSize pantsInches(float waist,float hips,float thigh,float hem,f
 }
 
 // Use the closest preset to each listing's fabric and construction. Plain jersey uses the default.
-inline constexpr std::array<Item,24> builtInItems = {{
+inline constexpr std::array<Item,25> builtInItems = {{
     {"Random Ribbed Tank Top", "Off White", Cut::Tank, false, {237/255.f,229/255.f,217/255.f},
      "427391", "https://www.uniqlo.com/us/en/products/E427391-000/00?colorDisplayCode=01&sizeDisplayCode=003",
      {chartInches(22.75f,14.25f), chartInches(23.5f,15.5f), chartInches(24.25f,16.75f)}, false, false, Fabric::RibKnit, true},
@@ -169,7 +170,11 @@ inline constexpr std::array<Item,24> builtInItems = {{
      {pantsCm(81,101,33.5f,28,21),pantsCm(87,107,35.5f,29,21.5f),pantsCm(93,113,37,30,22.5f)}, true, false, Fabric::CottonTwill},
     {"Linen Blend Shorts | 9.5-inch", "Natural", Cut::WideTrousers, false, {213/255.f,200/255.f,178/255.f},
      "482958", "https://www.uniqlo.com/us/en/products/E482958-000/00?colorDisplayCode=30",
-     {pantsCm(76,102.5f,34.5f,27.5f,23.5f),pantsCm(82,108.5f,36,28.5f,24),pantsCm(88,114.5f,38,29.5f,24.5f)}, true, false, Fabric::LinenBlend}
+     {pantsCm(76,102.5f,34.5f,27.5f,23.5f),pantsCm(82,108.5f,36,28.5f,24),pantsCm(88,114.5f,38,29.5f,24.5f)}, true, false, Fabric::LinenBlend},
+    {"Champion UC Berkeley Powerblend Crew", "Navy", Cut::Sweatshirt, false, {30/255.f,39/255.f,62/255.f},
+     "101540172", "https://berkeley.spirit.bncollege.com/en/cal-bears-mens-champion-navy-uc-berkeley-powerblend-crew/t-34368106+p-781101056044400+z-9-3237457760",
+     // shortcut: use S600 body dimensions and estimate the sleeve tapes until this edition has a finished chart.
+     {teeInches(27,19.25f,20,32),teeInches(28,21.25f,22,32.75f),teeInches(29,22.75f,24,33.25f)}, true, false, Fabric::HeavyJersey}
 }};
 
 class Catalog {

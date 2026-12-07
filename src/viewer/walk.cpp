@@ -62,13 +62,13 @@ void Walker::bindCloth(int slot,const Simulation& sim) {
     boundSim[slot]=&sim; boundItem[slot]=sim.item; boundSize[slot]=sim.size;
 }
 
-Vec3 Walker::apply(Vec3 p,Weight w,const Pose& pose,bool knee) const {
+Vec3 Walker::apply(Vec3 p,Weight w,const Pose& pose) const {
     if(w.leg>0) {
         // Blend left and right across the centre line so skirts stretch instead of tearing.
         const float left=smooth(-.035f,.035f,p.x);
         const float hip=pose.hip[1]*left+pose.hip[0]*(1-left);
         const float bend=pose.knee[1]*left+pose.knee[0]*(1-left);
-        const float shin=knee ? w.leg*smooth(kneeY+.045f,kneeY-.045f,p.y) : 0.f;
+        const float shin=w.leg*smooth(kneeY+.045f,kneeY-.045f,p.y);
         if(shin>0) p=mix(p,swing(p,kneeY,kneeZ,-bend),shin);
         p=mix(p,swing(p,hipY,hipZ,hip),w.leg);
     }
@@ -124,8 +124,7 @@ void Walker::update(double seconds,const Mesh& display,bool masculine,
            clothWeights[slot].size()!=sim.cloth.positions.size()) bindCloth(slot,sim);
         auto& out=shown[slot]->cloth.positions;
         out.resize(sim.cloth.positions.size());
-        const bool knee=items.at(sim.item).pants();
-        for(size_t i=0;i<out.size();++i) out[i]=apply(sim.cloth.positions[i],clothWeights[slot][i],pose,knee);
+        for(size_t i=0;i<out.size();++i) out[i]=apply(sim.cloth.positions[i],clothWeights[slot][i],pose);
         shown[slot]->stretch=sim.stretch;
     }
 }

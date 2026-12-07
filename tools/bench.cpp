@@ -61,22 +61,28 @@ static float rightLegWidthAt(const Mesh& mesh,float height) {
     return hi-lo;
 }
 
-static void checkSleeves(const std::vector<Vec3>& points,const GarmentSize& chart) {
-    const auto panelsEnd=points.begin()+(Simulation::panelRows+1)*Simulation::ringSize;
+static void checkSleeves(const Simulation& sim,const GarmentSize& chart) {
+    const auto& points=sim.restPositions;
+    int bridgeStart=(Simulation::panelRows+1)*Simulation::ringSize;
     auto distance=[](Vec3 a,Vec3 b){return std::hypot(a.x-b.x,a.y-b.y,a.z-b.z);};
     for(int side:{-1,1}) {
+        const auto root=std::find_if(sim.limbs().begin(),sim.limbs().end(),
+                                     [side](const auto& band){return band.side==side;});
+        const auto cuff=std::find_if(sim.limbs().rbegin(),sim.limbs().rend(),
+                                     [side](const auto& band){return band.side==side;});
+        require(root!=sim.limbs().end() && cuff!=sim.limbs().rend(),"missing sleeve");
         std::vector<Vec3> shoulder;
         // The center of each front-to-back shoulder bridge follows the sewing line.
-        for(auto it=panelsEnd;it!=points.end();++it)
-            if(side*it->x>0 && std::abs(it->z)<1e-6f) shoulder.push_back(*it);
+        for(int i=bridgeStart;i<root->first;++i)
+            if(std::abs(points[i].z)<1e-6f) shoulder.push_back(points[i]);
+        bridgeStart=cuff->first+cuff->count;
         require(shoulder.size()>=2,"missing shoulder seam");
         auto outwards=[side](Vec3 a,Vec3 b){return side*a.x<side*b.x;};
         std::sort(shoulder.begin(),shoulder.end(),outwards);
         float tape=std::abs(shoulder.front().x);
         for(size_t j=1;j<shoulder.size();++j) tape+=distance(shoulder[j-1],shoulder[j]);
         require(std::abs(200*tape-chart.shoulderCm)<.03f,"shoulder seam differs from chart");
-        auto cuff=std::max_element(panelsEnd,points.end(),outwards);
-        tape+=distance(shoulder.back(),*cuff);
+        tape+=distance(shoulder.back(),points[cuff->first+cuff->count/2]);
         require(std::abs(100*tape-chart.sleeveFromBackCm)<.03f,"center back to cuff differs from chart");
     }
 }
@@ -155,10 +161,10 @@ static void checkChartPattern(int item,int size) {
             const Vec3 a=pts[top*ring+k],b=pts[top*ring+(ring+ring/2-k)%ring];
             require(std::hypot(a.x+b.x,a.y-b.y,a.z-b.z)<.00001f,"asymmetric neckline or armholes");
         }
-        if(style.tee()) {
+        if(style.sleeved()) {
             require(pts[top*ring+back].y-pts[top*ring+ring/4].y<.030f,
                     "drafted crew neckline drops too far in front");
-            checkSleeves(pts,chart);
+            checkSleeves(sim,chart);
         }
     }
 }
@@ -238,7 +244,7 @@ static void check() {
         if(std::abs(back-style.sizes[size].lengthCm)>=2.f)
             throw std::runtime_error(std::string(style.name)+" "+"SML"[size]+" draped back length: "+
                                      std::to_string(back)+" cm, chart: "+std::to_string(style.sizes[size].lengthCm)+" cm");
-        if(!style.tee()) {
+        if(!style.sleeved()) {
             for(int support:sim.supports()) {
                 const auto p=pts[support];
                 const auto skin=visibleBodies[style.mens].shoulderHeight(

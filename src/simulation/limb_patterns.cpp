@@ -37,23 +37,26 @@ void Simulation::addSleeve(std::vector<int> hole,int side) {
     const int n=int(hole.size());
     origin=origin*(1.f/n);
     const Vec3 shoulder=root[n/2];
-    // UNIQLO measures from the center back, across half the shoulder, then down the outer sleeve.
+    // The center-back tape crosses half the shoulder before running down the outer sleeve.
     const float sleeve=.01f*(d.sleeveFromBackCm-d.shoulderCm*.5f);
+    const bool longSleeve=garment->cut==Cut::Sweatshirt;
     const float cuffDepth=.85f;
     const float support=(.01f*body.height-1.70f)*garment->supportFraction();
     const float arm=contact.armGirth(shoulder.y-.86f*sleeve+support,side);
     const float ease=garment->cut==Cut::OversizedTee?.115f:.065f;
-    const float circumference=arm>0 ? arm+ease : .008f*d.chestFlatCm;
+    const float circumference=longSleeve ? .21f : arm>0 ? arm+ease : .008f*d.chestFlatCm;
     const float radius=circumference/ellipsePerimeter(n,cuffDepth);
     Vec3 cuff{origin.x+side*.44f*sleeve,0,origin.z+.008f};
     float dx=cuff.x+side*radius-shoulder.x, dz=cuff.z-shoulder.z;
     // Pitch the cuff with the hanging arm while preserving the outer sleeve tape.
     const float tilt=.50f*radius;
     cuff.y=shoulder.y-std::sqrt(std::max(0.f,sleeve*sleeve-dx*dx-dz*dz))-tilt;
-    constexpr int sleeveRows=9*detail;
+    const int sleeveRows=longSleeve ? 24*detail : 9*detail;
     for(int r=1;r<=sleeveRows;++r) {
         float t=float(r)/sleeveRows;
+        const float cuffFit=longSleeve ? smoothBetween(.13f,.055f,sleeve*(1.f-t)) : 0.f;
         Vec3 center=origin*(1-t)+cuff*t;
+        const Vec3 cuffSeam=shoulder*(1-t)+(cuff+Vec3{side*radius,tilt,0})*t;
         std::vector<Vec3> ring;
         for(int k=0;k<n;++k) {
             float a=2*pi*k/n;
@@ -65,9 +68,19 @@ void Simulation::addSleeve(std::vector<int> hole,int side) {
             const float roundness=inner*inner*t*(1-t)*(1-t);
             point.x+=side*.10f*roundness;
             point.y+=rise*roundness;
+            if(longSleeve)
+                point=point+Vec3{-side*.024f*(1.f+std::cos(a)),0,.025f*std::sin(a)}*std::sin(pi*t);
+            if(cuffFit>0) {
+                const Vec3 fitted=cuffSeam+Vec3{-side*radius*(1.f+std::cos(a)),
+                                                -tilt*(1.f+std::cos(a)),radius*cuffDepth*std::sin(a)};
+                point=point*(1.f-cuffFit)+fitted*cuffFit;
+            }
             ring.push_back(point);
         }
         extendBand(hole,ring,side,center);
+        // Rib binding keeps the wrist opening round as surplus cloth gathers above it.
+        if(cuffFit>0) for(int k=0;k<n/2;++k)
+            springs.push_back({hole[k],hole[k+n/2],0,.45f*fabric->ksStretch*cuffFit,false,.06f});
     }
 }
 

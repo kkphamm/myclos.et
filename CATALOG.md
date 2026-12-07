@@ -1,6 +1,6 @@
-# UNIQLO US measurement references
+# Garment measurement references
 
-The closet includes 24 styles from UNIQLO's US finished-garment charts. The app converts inch charts to centimeters at 2.54 cm per inch. Colors approximate the listed retail colorways under the virtual studio lighting. The catalog can be used offline. [UNIQLO US sizing guide](https://faq-us.uniqlo.com/articles/en_US/Knowledge/How-to-Measure/)
+The closet includes 24 styles from UNIQLO's US finished-garment charts and the Champion UC Berkeley Powerblend Crew. The app converts inch charts to centimeters at 2.54 cm per inch. Colors approximate the listed retail colorways under the virtual studio lighting. The catalog can be used offline. [UNIQLO US sizing guide](https://faq-us.uniqlo.com/articles/en_US/Knowledge/How-to-Measure/)
 
 ## Dimensions in inches
 
@@ -39,6 +39,8 @@ The closet includes 24 styles from UNIQLO's US finished-garment charts. The app 
 The jorts use the size-specific inseams shown above. UNIQLO leaves the flat hem width unpublished. The pattern uses the thigh width at the cuff to approximate the straight cut shown in the product photo. [Jorts flat lay](https://image.uniqlo.com/UQ/ST3/WesternCommon/imagesgoods/484209/sub/goods_484209_sub11_3x4.jpg)
 
 The ONE PIECE tee's chest print was isolated from the official flat-lay product photo. [Flat-lay reference](https://image.uniqlo.com/UQ/ST3/WesternCommon/imagesgoods/488247/item/goods_00_488247_3x4.jpg)
+
+The navy Champion UC Berkeley Powerblend Crew uses the Champion S600 for back length, shoulder span and flat chest width. The sleeve from center back is a simulation estimate for the bookstore edition. In inches, the four values are 27 / 19.25 / 20 / 32 for S, 28 / 21.25 / 22 / 32.75 for M, and 29 / 22.75 / 24 / 33.25 for L. The Berkeley lettering and seal come from the product photo. [Bookstore listing](https://berkeley.spirit.bncollege.com/en/cal-bears-mens-champion-navy-uc-berkeley-powerblend-crew/t-34368106+p-781101056044400+z-9-3237457760) · [Champion S600 spec sheet](https://www.ssactivewear.com/ShopNow/ItemSpecSheet.aspx?ColorID=30365&ID=1758&LanguageCode=en) · [Product photo](https://images.footballfanatics.com/mens-champion-navy-uc-berkeley-powerblend-crew_ss10_p-101540172+u-babk48cqnco8igghxzvq+v-8lkowsg77x9dqtnwazih.jpg?_hv=2&w=1018)
 
 For a top, twice the flat chest width gives its unstretched chest circumference. The skirt, trouser, and shorts waist and hip values are full circumferences. Each thigh and cuff value is the width of one leg laid flat. The Mermaid Long Skirt chart also contains a separate wearer-waist range. The simulation uses the garment's waist column.
 

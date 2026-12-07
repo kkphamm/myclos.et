@@ -367,6 +367,9 @@ BodyContact fittingContact(const Mesh& skin,bool masculine) {
 } // namespace closet
 
 namespace closet {
+namespace {
+constexpr float kneeBlend=.065f;
+}
 // Rotation about the x axis through the pivot: positive angles carry a hanging limb forward (+z).
 Vec3 Walk::Rotation::apply(Vec3 p,Vec3 pivot,bool inverse) const {
     const float dy=p.y-pivot.y,dz=p.z-pivot.z,s=inverse ? -sine : sine;
@@ -459,7 +462,7 @@ Vec3 Walk::pose(Vec3 p,std::array<float,2> w) const {
     if(!active()) return p;
     const int s=p.x>0;
     if(w[1]>0) {
-        const float shin=w[1]*smoothBetween(rig->knee[s].y+.03f,rig->knee[s].y-.03f,p.y);
+        const float shin=w[1]*smoothBetween(rig->knee[s].y+kneeBlend,rig->knee[s].y-kneeBlend,p.y);
         p=p+(knee[s].apply(p,rig->knee[s],true)-p)*shin;
         p=p+(leg[s].apply(p,rig->hip[s])-p)*w[1];
     }
@@ -474,8 +477,25 @@ Vec3 Walk::unpose(Vec3 p,std::array<float,2> w) const {
     if(w[0]>0) p=p+(arm[s].apply(p,rig->shoulder[s],true)-p)*w[0];
     if(w[1]>0) {
         p=p+(leg[s].apply(p,rig->hip[s],true)-p)*w[1];
-        const float shin=w[1]*smoothBetween(rig->knee[s].y+.03f,rig->knee[s].y-.03f,p.y);
-        p=p+(knee[s].apply(p,rig->knee[s])-p)*shin;
+        const Vec3 pivot=rig->knee[s];
+        if(p.y>=pivot.y+kneeBlend) return p;
+        const float dy=p.y-pivot.y,dz=p.z-pivot.z;
+        auto unbend=[&](float weight) {
+            const float a=blend(1.f,knee[s].cosine,weight),b=weight*knee[s].sine;
+            const float inverse=1.f/(a*a+b*b);
+            return Vec3{p.x,pivot.y+(a*dy+b*dz)*inverse,pivot.z+(a*dz-b*dy)*inverse};
+        };
+        Vec3 rest=unbend(w[1]);
+        if(rest.y<=pivot.y-kneeBlend) return rest;
+        // The bend weight comes from the unposed height, which on the calf can be much lower.
+        float low=0,high=w[1];
+        for(int i=0;i<8;++i) {
+            const float weight=.5f*(low+high);
+            rest=unbend(weight);
+            if(w[1]*smoothBetween(pivot.y+kneeBlend,pivot.y-kneeBlend,rest.y)>weight) low=weight;
+            else high=weight;
+        }
+        p=rest;
     }
     return p;
 }

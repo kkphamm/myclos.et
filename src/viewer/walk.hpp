@@ -20,8 +20,7 @@ public:
 private:
     struct Weight { float leg, arm; };
     struct Pose { float hip[2], knee[2], arm[2], bob; };
-    // knee=false keeps skirts from folding at the knee: only trouser legs bend there.
-    Vec3 apply(Vec3 p,Weight w,const Pose& pose,bool knee=true) const;
+    Vec3 apply(Vec3 p,Weight w,const Pose& pose) const;
     void bindBody(const Mesh& skin,bool masculine);
     void bindCloth(int slot,const Simulation& sim);
 

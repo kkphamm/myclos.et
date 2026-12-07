@@ -30,9 +30,9 @@ private:
     unsigned program=0, vao=0, backgroundVao=0, vbo=0, ebo=0;
     unsigned studio=0, studioColor=0, studioDepth=0;
     unsigned lightFramebuffer=0, lightDepth=0, depthVao=0, depthProgram=0;
-    unsigned shirtPrint=0;
+    unsigned shirtPrint=0, berkeleyPrint=0;
     int studioWidth=0, studioHeight=0;
-    int modeLoc, cameraLoc, basisLoc, scaleLoc, focusLoc, colorLoc, footLoc, tailoringLoc, textileLoc, printTopLoc;
+    int modeLoc, cameraLoc, basisLoc, scaleLoc, focusLoc, colorLoc, footLoc, tailoringLoc, textileLoc, printPlacementLoc;
     int grayBackdropLoc;
     std::vector<Vec3> smoothSum; std::vector<float> smoothCount; // scratch for cloth smoothing
     void upload(const Mesh&, const Simulation*, const std::vector<float>*, const std::vector<Vec3>* grain=nullptr);

@@ -22,7 +22,10 @@ namespace closet {
 namespace {
 constexpr int lightResolution=1024;
 constexpr unsigned char utPrintPng[]={
-#include "uniqlo-print.inc"
+#include "uniqlo-488247-print.inc"
+};
+constexpr unsigned char berkeleyPrintPng[]={
+#include "berkeley-crew-print.inc"
 };
 Vec3 sub(Vec3 a, Vec3 b) { return {a.x-b.x,a.y-b.y,a.z-b.z}; }
 Vec3 cross(Vec3 a, Vec3 b) {
@@ -71,11 +74,11 @@ uniform int mode;
 uniform vec3 eye;
 uniform sampler2DShadow lightDepth;
 uniform sampler2D shirtPrint;
-uniform float printTop;
+uniform vec4 printPlacement; // Top, width, height, and whether the ink replaces the fabric color.
 uniform vec3 fabricColor;
 uniform vec4 footShadow[2];
 uniform vec4 textile; // Yarn structure, cycles per metre, contrast and fiber sheen.
-uniform vec4 tailoring; // Cut, rest seam height, rest hip radius and roughness.
+uniform vec4 tailoring; // Cut, rest seam height, hip radius or cuff plane, and roughness.
 uniform vec2 scale;
 uniform float focus;
 uniform bool grayBackdrop;
@@ -178,10 +181,14 @@ void main() {
         float binding=1.-smoothstep(.004,.007,edge);
         float seam=1.-smoothstep(.0004,.0012+fwidth(edge),abs(edge-.007));
         vec3 albedo=pow(fabricColor,vec3(2.2));
-        vec3 irradiance=albedo*(light+.10)*(1.+grain-.065*binding-.042*seam);
-        if(printTop>0. && yarn.z>.025) {
-            vec2 uv=vec2(yarn.x/.27+.5,(printTop-yarn.y)/.21);
-            irradiance*=pow(texture(shirtPrint,uv).rgb,vec3(2.2));
+        float fabricLight=(light+.10)*(1.+grain-.065*binding-.042*seam);
+        vec3 irradiance=albedo*fabricLight;
+        if(printPlacement.x>0. && yarn.z>.025) {
+            vec2 uv=vec2(yarn.x/printPlacement.y+.5,(printPlacement.x-yarn.y)/printPlacement.z);
+            vec4 ink=texture(shirtPrint,uv);
+            vec3 inkColor=pow(ink.rgb,vec3(2.2));
+            vec3 inkBase=printPlacement.w>0. ? vec3(fabricLight) : irradiance;
+            irradiance=mix(irradiance,inkColor*inkBase,ink.a);
         }
         // The broad fiber lobe is strongest at grazing angles. Keep it separate
         // from the key-light highlight so matte fibers never get a white glaze.
@@ -192,12 +199,19 @@ void main() {
         irradiance+=vec3(.017*spec*(1.-roughness));
         irradiance+=textile.w*grazing*(.016+.14*albedo);
         col=pow(max(irradiance,vec3(0)),vec3(1./2.2));
-        if(tailoring.x==1. && yarn.y>1.32 && abs(yarn.x)<.105) {
+        bool crewNeck=tailoring.x==1. || tailoring.x==6.;
+        if(crewNeck && yarn.y>1.32 && abs(yarn.x)<.105) {
             float neckband=1.-smoothstep(.013,.018,edge);
             col*=1.-.12*neckband-.10*stitch(edge-.015);
         }
-        if(tailoring.x==1. && yarn.y<1.27)
+        if(crewNeck && yarn.y<1.27)
             col*=1.-.075*stitch(edge-.017)-.050*stitch(edge-.020);
+        if(tailoring.x==6.) {
+            float cuffDepth=yarn.y-.5*abs(yarn.x)-tailoring.z;
+            float sleeve=smoothstep(.25,.27,abs(yarn.x));
+            float cuff=sleeve*(1.-smoothstep(.051,.055,cuffDepth));
+            col*=1.+cuff*(.12*fabricDetail(yarn,1,480.)-.065)-.10*sleeve*stitch(cuffDepth-.054);
+        }
         if(tailoring.x==2. || tailoring.x==3.) {
             float depth=tailoring.y-yarn.y;
             float waistband=1.-smoothstep(.03,.034,depth);
@@ -336,25 +350,29 @@ Renderer::Renderer() {
     colorLoc=glGetUniformLocation(program,"fabricColor");
     textileLoc=glGetUniformLocation(program,"textile");
     tailoringLoc=glGetUniformLocation(program,"tailoring");
-    printTopLoc=glGetUniformLocation(program,"printTop");
+    printPlacementLoc=glGetUniformLocation(program,"printPlacement");
     footLoc=glGetUniformLocation(program,"footShadow[0]");
     grayBackdropLoc=glGetUniformLocation(program,"grayBackdrop");
     glUseProgram(program);
     glUniform1i(glGetUniformLocation(program,"shirtPrint"),1);
-    int printWidth=0,printHeight=0,channels=0;
-    auto* ink=stbi_load_from_memory(utPrintPng,int(sizeof(utPrintPng)),&printWidth,&printHeight,&channels,4);
-    if(!ink) throw std::runtime_error("Unable to load the ONE PIECE UT chest print");
-    glGenTextures(1,&shirtPrint);
-    glBindTexture(GL_TEXTURE_2D,shirtPrint);
-    glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,printWidth,printHeight,0,GL_RGBA,GL_UNSIGNED_BYTE,ink);
-    stbi_image_free(ink);
-    glGenerateMipmap(GL_TEXTURE_2D);
-    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_BORDER);
-    glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_BORDER);
-    const float neutral[]={1,1,1,1};
-    glTexParameterfv(GL_TEXTURE_2D,GL_TEXTURE_BORDER_COLOR,neutral);
+    auto loadPrint=[](unsigned& texture,const unsigned char* png,int bytes,float borderAlpha,const char* name) {
+        int width=0,height=0;
+        auto* ink=stbi_load_from_memory(png,bytes,&width,&height,nullptr,4);
+        if(!ink) throw std::runtime_error(std::string("Unable to load the ")+name+" chest print");
+        glGenTextures(1,&texture);
+        glBindTexture(GL_TEXTURE_2D,texture);
+        glTexImage2D(GL_TEXTURE_2D,0,GL_RGBA8,width,height,0,GL_RGBA,GL_UNSIGNED_BYTE,ink);
+        stbi_image_free(ink);
+        glGenerateMipmap(GL_TEXTURE_2D);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MIN_FILTER,GL_LINEAR_MIPMAP_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_MAG_FILTER,GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_S,GL_CLAMP_TO_BORDER);
+        glTexParameteri(GL_TEXTURE_2D,GL_TEXTURE_WRAP_T,GL_CLAMP_TO_BORDER);
+        const float neutral[]={1,1,1,borderAlpha};
+        glTexParameterfv(GL_TEXTURE_2D,GL_TEXTURE_BORDER_COLOR,neutral);
+    };
+    loadPrint(shirtPrint,utPrintPng,int(sizeof(utPrintPng)),1.f,"ONE PIECE UT");
+    loadPrint(berkeleyPrint,berkeleyPrintPng,int(sizeof(berkeleyPrintPng)),0.f,"Berkeley Powerblend");
     glGenFramebuffers(1,&studio);
     glGenRenderbuffers(1,&studioColor); glGenRenderbuffers(1,&studioDepth);
     glGenVertexArrays(1,&backgroundVao);
@@ -391,6 +409,7 @@ Renderer::Renderer() {
 
 Renderer::~Renderer() {
     glDeleteTextures(1,&shirtPrint);
+    glDeleteTextures(1,&berkeleyPrint);
     glDeleteFramebuffers(1,&lightFramebuffer); glDeleteTextures(1,&lightDepth);
     glDeleteVertexArrays(1,&depthVao);
     glDeleteFramebuffers(1,&studio);
@@ -498,18 +517,33 @@ void Renderer::drawGarment(const Simulation& sim) {
     const std::string_view product=item.productId;
     const auto& material=sim.material();
     const bool racerback=product=="433735";
-    const float cut=item.tee() ? 1.f : item.cut==Cut::Joggers ? 3.f : item.pants() ? 2.f :
+    const bool sweatshirt=item.cut==Cut::Sweatshirt;
+    const float cut=sweatshirt ? 6.f : item.sleeved() ? 1.f : item.cut==Cut::Joggers ? 3.f : item.pants() ? 2.f :
                     item.cut==Cut::Skirt ? 4.f : racerback ? 5.f : 0.f;
-    const float hipRadius=item.pants()?std::abs(sim.restPositions[Simulation::trouserHipRow*Simulation::ringSize].x):0.f;
+    float hipRadiusOrCuff=0.f;
+    if(item.pants()) hipRadiusOrCuff=std::abs(sim.restPositions[Simulation::trouserHipRow*Simulation::ringSize].x);
+    if(sweatshirt) {
+        // Match the tilted cuff opening in addSleeve so the band wraps the wrist evenly.
+        const Vec3 cuff=sim.limbs().back().center;
+        hipRadiusOrCuff=cuff.y-.5f*std::abs(cuff.x);
+    }
     constexpr int lastRing=Simulation::panelRows*Simulation::ringSize;
     const float seamY=item.cut==Cut::Skirt ? sim.restPositions[lastRing].y :
                       racerback ? sim.restPositions[lastRing+3*Simulation::ringSize/4].y-.090f :
                       sim.restPositions.front().y;
-    glUniform4f(tailoringLoc,cut,seamY,hipRadius,material.roughness);
+    glUniform4f(tailoringLoc,cut,seamY,hipRadiusOrCuff,material.roughness);
     glUniform3f(colorLoc,item.color.x,item.color.y,item.color.z);
     glUniform4f(textileLoc,float(material.yarn),material.yarnCyclesPerMeter,material.yarnContrast,material.sheen);
     constexpr int frontCollar=lastRing+Simulation::ringSize/4;
-    glUniform1f(printTopLoc,product=="488247" ? sim.restPositions[frontCollar].y-.085f : 0.f);
+    if(product=="488247" || product=="101540172") {
+        const bool berkeley=product=="101540172";
+        const float collarY=sim.restPositions[frontCollar].y;
+        glActiveTexture(GL_TEXTURE1);
+        glBindTexture(GL_TEXTURE_2D,berkeley ? berkeleyPrint : shirtPrint);
+        glActiveTexture(GL_TEXTURE0);
+        if(berkeley) glUniform4f(printPlacementLoc,collarY-.105f,.33f,.22f,1.f);
+        else glUniform4f(printPlacementLoc,collarY-.085f,.27f,.21f,0.f);
+    } else glUniform4f(printPlacementLoc,0.f,0.f,0.f,0.f);
     upload(sim.cloth,&sim,&trim);
 }
 
@@ -577,6 +611,9 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
     glColorMask(GL_TRUE,GL_TRUE,GL_TRUE,GL_TRUE);
     glClearBufferfv(GL_DEPTH,0,&depth);
     glUseProgram(program); glBindVertexArray(backgroundVao);
+    glActiveTexture(GL_TEXTURE1);
+    glBindTexture(GL_TEXTURE_2D,shirtPrint);
+    glActiveTexture(GL_TEXTURE0);
     float cy=std::cos(cam.yaw), sy=std::sin(cam.yaw), cp=std::cos(cam.pitch), sp=std::sin(cam.pitch);
     const float basis[]={cy,0,-sy, -sy*sp,cp,-cy*sp, sy*cp,sp,cy*cp};
     glUniformMatrix3fv(basisLoc,1,GL_FALSE,basis);
@@ -624,9 +661,6 @@ void Renderer::draw(Target& t,int width,int height,const Mesh& body,float height
     }
     glUniform2f(scaleLoc,scaleY*aspect,scaleY);
     glUniform1f(focusLoc,focus);
-    glActiveTexture(GL_TEXTURE1);
-    glBindTexture(GL_TEXTURE_2D,shirtPrint);
-    glActiveTexture(GL_TEXTURE0);
     glUniform1i(modeLoc,0);
     glUniform1i(grayBackdropLoc,grayBackdrop);
     glDrawArrays(GL_TRIANGLES,0,3);

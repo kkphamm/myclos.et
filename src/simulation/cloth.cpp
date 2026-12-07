@@ -37,6 +37,10 @@ Gust windGust(double t,float strength,float direction) {
 
 Vec3 Simulation::projectRest(Vec3 p,float gap) const {
     const auto& design=*garment;
+    if(design.cut==Cut::Sweatshirt) {
+        // Pad the shoulder cap without closing the gap between the upper arm and torso.
+        gap+=.006f*smoothBetween(.74f,.80f,p.y/(.01f*body.height));
+    }
     if(design.pants() && p.y<.15f) {
         const float ankle=design.cut==Cut::Joggers?.00032f*body.height:0.f;
         p.y=std::max(p.y,std::max(ankle,contact.floorHeight(p))+gap);
@@ -54,7 +58,13 @@ Vec3 Simulation::projectCloth(Vec3 p,float gap) const {
     auto w=walk.weight(p);
     if(garment->bottom()) w[0]=0; // a hand swinging past the hip must not drag a skirt or trousers
     if(w[0]==0 && w[1]==0) return projectRest(p,gap);
-    const Vec3 rest=walk.unpose(p,w),fixed=projectRest(rest,gap);
+    const Vec3 rest=walk.unpose(p,w);
+    if(garment->bottom() && w[1]>0) {
+        const Vec3 knee=walk.rig->knee[p.x>0];
+        // The posed skin triangles span a curved bend in the rest-space field.
+        gap+=.004f*walk.amount*(1.f-smoothBetween(.045f,.105f,std::abs(rest.y-knee.y)));
+    }
+    const Vec3 fixed=projectRest(rest,gap);
     const Vec3 moved=fixed-rest;
     if(dot(moved,moved)==0) return p;
     return p+walk.pose(fixed,w)-walk.pose(rest,w);
@@ -253,7 +263,7 @@ void Simulation::updateAnchors() {
             p=contact.dress(p,gap,0,design.elasticWaist());
             p=contact.project(p,gap);
         } else {
-            if(design.tee()) {
+            if(design.sleeved()) {
                 p=teeShoulderAnchor({p.x,.0082f*body.height,p.z});
             } else {
                 p.x+=std::copysign(1.f,p.x)*.002f*(body.shoulder-40.f);
@@ -457,6 +467,24 @@ void Simulation::step(float dt,float wind,float direction) {
                 if(free && distance>1e-6f) {
                     const Vec3 push=correction*std::min(3.f/free,.006f/distance);
                     for(int i:f) if(!anchored[i]) p[i]=p[i]+push;
+                }
+            }
+        }
+        if(pass==4 && garment->cut==Cut::Sweatshirt) {
+            // Support the fabric above the cuff so it cannot fold below the wrist opening.
+            const ArmRotation armsDown(body,-body.armAngle),armsUp(body,body.armAngle);
+            constexpr std::array<float,2> wristWeight{1.f,0.f};
+            const float wrist=.00535f*body.height;
+            for(const size_t cuff:{limbBands.size()/2-1,limbBands.size()-1}) {
+                for(int row=0;row<10*detail;++row) {
+                    const auto& band=limbBands[cuff-row];
+                    const float floor=wrist+.006f*row/detail;
+                    for(int i=band.first;i<band.first+band.count;++i) {
+                        Vec3 neutral=armsDown.apply(walk.unpose(p[i],wristWeight),band.side);
+                        if(neutral.y>=floor) continue;
+                        neutral.y=floor;
+                        p[i]=walk.pose(armsUp.apply(neutral,band.side),wristWeight);
+                    }
                 }
             }
         }

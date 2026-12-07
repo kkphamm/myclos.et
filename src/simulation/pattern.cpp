@@ -84,7 +84,7 @@ Simulation::Simulation(Body b,int itemIndex,int sizeIndex,bool male,const BodyCo
         const bool waistband=surface && design.elasticWaist() && a/perimeter==b/perimeter &&
             (design.pants()?b<2*perimeter:a>=(rows-1)*perimeter);
         // A sewn crew-neck band carries tension along the opening.
-        if(surface && design.tee() && neckband(a) && neckband(b))
+        if(surface && design.sleeved() && neckband(a) && neckband(b))
             limit=std::min(limit,.018f);
         springs.push_back({a,b,length(cloth.positions[b]-cloth.positions[a]),
                            waistband?.44f:k,surface,waistband?.45f:limit});
@@ -107,6 +107,9 @@ Simulation::Simulation(Body b,int itemIndex,int sizeIndex,bool male,const BodyCo
     const float offset=supportOffset(b,contact);
     std::vector<bool> onLimb(cloth.positions.size());
     const float hemY=design.pants()?limbBands.back().center.y+offset:0;
+    const bool sweatshirt=design.cut==Cut::Sweatshirt;
+    const float cuffY=sweatshirt?limbBands.back().center.y+offset:0;
+    const float wristY=.00545f*body.height, elbowY=.0068f*body.height;
     for(const auto& band:limbBands) {
         Vec3 base=band.center; base.y+=offset;
         Vec3 delta{};
@@ -114,11 +117,24 @@ Simulation::Simulation(Body b,int itemIndex,int sizeIndex,bool male,const BodyCo
             // Seat an overlong leg above the sole, distributing the break up the shin.
             delta.y=std::max(0.f,.052f-hemY)*std::clamp((.37f-base.y)/(.37f-hemY),0.f,1.f);
         }
-        const float sampleY=design.pants()?std::max(.082f,base.y+delta.y):base.y;
+        if(sweatshirt && cuffY<wristY) {
+            // Seat the cuff at the wrist and let the excess sleeve length gather above it.
+            delta.y=(wristY-cuffY)*std::clamp((elbowY-base.y)/(elbowY-cuffY),0.f,1.f);
+        }
+        const float sampleY=design.pants()?std::max(.082f,base.y+delta.y):base.y+delta.y;
         Vec3 center=contact.limbCenter(sampleY,band.side,!design.pants(),base);
         delta.x=center.x-base.x; delta.z=center.z-base.z;
+        const float sleeveFit=sweatshirt ? 1.f-smoothBetween(.00725f*body.height,.0077f*body.height,sampleY) : 0.f;
+        const float armRadius=sweatshirt ? (contact.armGirth(sampleY,band.side)+.075f)/ellipsePerimeter(band.count,.85f) : 0.f;
         for(int j=band.first;j<band.first+band.count;++j) {
             cloth.positions[j]=cloth.positions[j]+delta;
+            if(sleeveFit>0) {
+                // Thread the long tube around the forearm before contact resolves its surface.
+                const float angle=2*pi*(j-band.first)/band.count;
+                const Vec3 seated={center.x-band.side*armRadius*std::cos(angle),cloth.positions[j].y,
+                                   center.z+.85f*armRadius*std::sin(angle)};
+                cloth.positions[j]=cloth.positions[j]*(1.f-sleeveFit)+seated*sleeveFit;
+            }
             onLimb[j]=true;
         }
     }
@@ -152,7 +168,7 @@ Simulation::Simulation(Body b,int itemIndex,int sizeIndex,bool male,const BodyCo
     auto tetherTape=[&](const auto& tape) {
         for(size_t span:{1,2*detail,6*detail}) {
             // Keep the high-point shoulder tapes on sleeved cuts free to slide during body edits.
-            if(span>1 && design.tee() && !design.lengthFromCenterBack) break;
+            if(span>1 && design.sleeved() && !design.lengthFromCenterBack) break;
             for(size_t k=span;k<tape.size();++k) {
                 if(anchored[tape[k]]) continue;
                 float bound=0;
@@ -198,7 +214,7 @@ void Simulation::draftPanels() {
     const auto& dims=design.sizes[size];
     const float lengthM=.01f*dims.lengthCm;
     static constexpr int bustRow=measureRow, hipRow=measureRow;
-    const bool tee=design.tee(), oversized=design.cut==Cut::OversizedTee;
+    const bool tee=design.sleeved(), oversized=design.cut==Cut::OversizedTee, sweatshirt=design.cut==Cut::Sweatshirt;
     const float bustHeight=oversized || (design.mens && design.cut==Cut::Tank) ? .661f : .682f;
     constexpr float waistHeight=.610f;
     const float panelDepth=oversized?.57f:(tee?.66f:.72f);
@@ -284,6 +300,8 @@ void Simulation::draftPanels() {
                             : 1.f-(ribbed?.047f:.021f)*waist+(ribbed?.055f:.066f)*hip;
             if(tee && !oversized)
                 taper=straightCrew?1.f+.018f*waist:1.f-.050f*waist+.045f*hip;
+            if(sweatshirt)
+                taper*=blend(.86f,1.f,smoothBetween(0,.15f,float(row)/bustRow));
             if(dryTank) taper=1.f-.070f*waist+.022f*hip;
             if(racerback) taper=1.f+.018f*waist+.103f*hip;
             float radius=.02f*dims.chestFlatCm*taper/ellipse;
@@ -414,7 +432,7 @@ void Simulation::draftPanels() {
                                           : shoulderSeat({mid.x+std::copysign(.002f*(body.shoulder-40.f),mid.x),0,mid.z})-offset;
                     const float rise=std::sin(pi*t);
                     p.y+=(crown-mid.y)*rise;
-                    if(tee) {
+                    if(design.tee()) {
                         // Match the drafted crown to the anchor height and fade toward the sleeve.
                         const float fit=smoothBetween(0,.045f,shoulderX-std::abs(mid.x));
                         const float seat=teeShoulderAnchor({mid.x,crown+offset,mid.z}).y;

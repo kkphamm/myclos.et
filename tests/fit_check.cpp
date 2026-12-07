@@ -338,6 +338,43 @@ void checkWalk() {
     }
 }
 
+void checkDemoKnees() {
+    const Body body=masculinePresets[0];
+    const Mesh skin=bodyMesh(body,true);
+    const auto contact=fittingContact(skin,true);
+    const auto rig=std::make_shared<const WalkRig>(walkRig(skin,true));
+    for(int item:{2,8}) {
+        Simulation sim(body,item,1,true,contact);
+        bool settled;
+        settle(sim,settled);
+        for(int frame=0;frame<=140;++frame) {
+            constexpr float strideSeconds=1.1f, turn=6.2831853f;
+            const float time=frame*stepDt;
+            const Walk walk=Walk::at(rig,turn*time/strideSeconds,std::min(1.f,2.f*time));
+            sim.walkTo(walk);
+            const auto gust=windGust(time,1.3f,.5f*time);
+            sim.step(stepDt,gust.strength,gust.direction);
+            if(frame<120 || frame%10!=0) continue;
+
+            Mesh posed=skin;
+            for(auto& p:posed.positions) p=walk.pose(p,walk.weight(p));
+            const BodyTriangles surface(posed);
+            const auto nearKnee=[&](Vec3 p) {
+                const Vec3 k=rig->knee[p.x>0];
+                return std::abs(p.y-walk.pose(k,walk.weight(k)).y)<.10f;
+            };
+            Mesh kneeCloth{sim.cloth.positions,{}};
+            for(auto f:sim.cloth.triangles)
+                if(std::all_of(f.begin(),f.end(),[&](int i){return nearKnee(sim.cloth.positions[i]);}))
+                    kneeCloth.triangles.push_back(f);
+            if(surface.inspect(kneeCloth,false).pairs ||
+               std::any_of(kneeCloth.positions.begin(),kneeCloth.positions.end(),
+                           [&](Vec3 p){return nearKnee(p) && surface.contains(p);}))
+                throw std::runtime_error(std::string(items[item].name)+": skin crossed the cloth near the knee in Demo");
+        }
+    }
+}
+
 bool checkEdits() {
     std::cout<<"model,product,waist_cm,chest_cm,step_after_edit,crossing_pairs,inside_cloth_vertices\n";
     bool passed=true;
@@ -374,7 +411,7 @@ int main(int argc,char** argv) try {
     checkPredicates();
     if(argc==2 && std::string_view(argv[1])=="--outfits") return checkOutfits()?0:1;
     if(argc==2 && std::string_view(argv[1])=="--edits") return checkEdits()?0:1;
-    if(argc==2 && std::string_view(argv[1])=="--walk") { checkWalk(); return 0; }
+    if(argc==2 && std::string_view(argv[1])=="--walk") { checkWalk(); checkDemoKnees(); return 0; }
     if(argc!=1 && !all) {std::cerr<<"Usage: mycloset_fit_check [--all|--edits|--outfits|--walk]\n"; return 2;}
     std::cout<<"preset,model,product,size,settling,crossing_cloth_faces,crossing_body_faces,crossing_pairs,inside_cloth_vertices\n";
     bool failed=false;
