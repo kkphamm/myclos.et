@@ -1,0 +1,10 @@
+body,size,chest_cm,nominal_chest_ease_cm,settling,settle_sim_s,exact_triangle_pairs,exact_inside,inside_proxy,proxy_depth_mm
+Classic,S,91.9369,-19.5469,settled,1.25,0,0,0,0
+Classic,M,91.9369,-13.1969,settled,1.26667,0,0,0,0
+Classic,L,91.9369,-6.84695,settled,1.33333,0,0,0,0
+Compact,S,83.8804,-11.4904,settled,1.2,0,0,0,0
+Compact,M,83.8804,-5.14041,settled,1.275,0,0,0,0
+Compact,L,83.8804,1.20959,settled,1.36667,0,0,0,0
+Tall,S,105.868,-33.4779,timeout,6,0,0,0,0
+Tall,M,105.868,-27.1279,settled,1.49167,0,0,0,0
+Tall,L,105.868,-20.7779,settled,1.34167,0,0,0,0
