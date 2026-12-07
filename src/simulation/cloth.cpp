@@ -34,7 +34,7 @@ Gust windGust(double t,float strength,float direction) {
     return {strength*scale,direction+.32f*(valueNoise(.35*t+53)-.5f)};
 }
 
-Vec3 Simulation::projectCloth(Vec3 p,float gap) const {
+Vec3 Simulation::projectRest(Vec3 p,float gap) const {
     const auto& design=*garment;
     if(design.pants() && p.y<.15f) {
         const float ankle=design.cut==Cut::Joggers?.00032f*body.height:0.f;
@@ -44,6 +44,42 @@ Vec3 Simulation::projectCloth(Vec3 p,float gap) const {
         return p;
     }
     return contact.project(p,gap);
+}
+
+// The distance field stays in the rest pose: a point near a walking limb is carried back to the
+// rest limb, resolved there, and the correction is carried forward again.
+Vec3 Simulation::projectCloth(Vec3 p,float gap) const {
+    if(!walk.active()) return projectRest(p,gap);
+    const auto w=walk.weight(p);
+    if(w[0]==0 && w[1]==0) return projectRest(p,gap);
+    const Vec3 rest=walk.unpose(p,w),fixed=projectRest(rest,gap);
+    const Vec3 moved=fixed-rest;
+    if(dot(moved,moved)==0) return p;
+    return p+walk.pose(fixed,w)-walk.pose(rest,w);
+}
+
+// How far the walking skin under a point moved during the last step.
+Vec3 Simulation::bodyMotion(Vec3 p) const {
+    if(!walk.active() && !walkBefore.active()) return {};
+    const auto w=walk.active()?walk.weight(p):walkBefore.weight(p);
+    const Vec3 rest=walk.unpose(p,w);
+    return walk.pose(rest,w)-walkBefore.pose(rest,w);
+}
+
+void Simulation::walkTo(const Walk& next) {
+    walkBefore=walk;
+    if(!walk.active() && !next.active()) return;
+    // Sleeves and trouser legs ride with their limb; the rest of the garment meets it through contact.
+    for(const auto& band:limbBands) for(int j=band.first;j<band.first+band.count;++j) {
+        if(anchored[j]) continue;
+        const Vec3 p=cloth.positions[j];
+        const auto w=next.active()?next.weight(p):walk.weight(p);
+        const Vec3 rest=walk.unpose(p,w);
+        const Vec3 delta=next.pose(rest,w)-walk.pose(rest,w);
+        cloth.positions[j]=p+delta;
+        previous[j]=previous[j]+delta;
+    }
+    walk=next;
 }
 
 void Simulation::updateBody(Body b) {
@@ -58,6 +94,8 @@ float Simulation::supportOffset(Body form,const BodyContact& fitted) const {
 }
 
 void Simulation::updateBody(Body b,const BodyContact& fitted) {
+    walkTo(Walk{}); // refit from the rest pose; the next walking step poses the new body
+    walkBefore=walk;
     const float beforeOffset=supportOffset(body,contact);
     const float lift=supportOffset(b,fitted)-beforeOffset;
     const auto& design=*garment;
@@ -311,8 +349,12 @@ void Simulation::step(float dt,float wind,float direction) {
             // HW4 friction scales contact motion relative to the previous position.
             // The skinned-body distance field gives the direction for tangential slip.
             Vec3 n=touch*(1.f/gap);
-            float vn=dot(v,n);
-            previous[i]=p[i]-(v-n*vn)*slip-n*(std::max(vn,0.f)*.2f);
+            // As in XRTailor's obstacle friction, slip is measured against the moving body surface,
+            // so a walking limb drags the cloth resting on it.
+            const Vec3 surface=bodyMotion(p[i]);
+            const Vec3 relative=v-surface;
+            float vn=dot(relative,n);
+            previous[i]=p[i]-surface-(relative-n*vn)*slip-n*(std::max(vn,0.f)*.2f);
             float depth=length(contact.project(p[i],0)-p[i]);
             if(depth>1e-5f) { ++insideCount; maxPenetration=std::max(maxPenetration,depth); }
         }

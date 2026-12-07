@@ -163,11 +163,11 @@ void inspector(Ui& ui,float x,float width,float height) {
             slider("direction",degrees,-180,180,"%.0f deg");
             ui.direction=degrees/57.2957795f;
         }
+        toggle("walk",ui.walk);
         rule();
         section("View");
         toggle("Wireframe",ui.wireframe);
         toggle("Turntable",ui.turntable);
-        toggle("Hair",ui.hair);
     }
     ImGui::EndChild();
     ImGui::PopStyleVar();

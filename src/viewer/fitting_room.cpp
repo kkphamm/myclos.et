@@ -2,6 +2,7 @@
 #include "capture.hpp"
 #include "renderer.hpp"
 #include "simulation/avatar.hpp"
+#include "simulation/cloth_math.hpp"
 #include "simulation/run.hpp"
 #include "ui/ui.hpp"
 #include <GLFW/glfw3.h>
@@ -12,7 +13,9 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <cmath>
 #include <future>
+#include <memory>
 #include <iostream>
 #include <optional>
 #include <stdexcept>
@@ -37,6 +40,7 @@ struct Form {
     BodyContact contact;
     Mesh display;
     Hair hair;
+    std::shared_ptr<const WalkRig> rig;
 };
 
 Form fitForm(DrapeKey key) {
@@ -44,7 +48,8 @@ Form fitForm(DrapeKey key) {
     BodyContact contact=fittingContact(avatar,key.masculine);
     Mesh display=displayBodyMesh(avatar,key.masculine,key.body.height);
     Hair hair=displayHair(avatar,key.masculine);
-    return {key,std::move(contact),std::move(display),std::move(hair)};
+    auto rig=std::make_shared<const WalkRig>(walkRig(avatar,key.masculine));
+    return {key,std::move(contact),std::move(display),std::move(hair),std::move(rig)};
 }
 
 struct Entry {
@@ -68,7 +73,8 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
         return DrapeKey{form.key.body,ui.garmentSizes[items[item].bottom()],form.key.masculine};
     };
     std::future<Simulation> job;
-    double previousTime=glfwGetTime(), accumulator=0, windClock=0;
+    double previousTime=glfwGetTime(), accumulator=0, windClock=0, walkPhase=0;
+    float walkAmount=0;
     auto storeStart=Clock::now();
     bool timingStore=false, previousStore=false;
     CaptureReplay capture(captures);
@@ -163,7 +169,14 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
         while(accumulator>=stepDt){
             // One gust clock drives both layers so the top and bottom move together.
             const Gust gust=windGust(windClock,ui.strength,ui.direction);
-            for(auto& sim:outfit) if(sim) sim->step(stepDt,ui.wind?gust.strength:0,gust.direction);
+            // Walking eases in and out over half a second; one stride takes 1.1 s.
+            walkAmount=std::clamp(walkAmount+(ui.walk?2.f:-2.f)*stepDt,0.f,1.f);
+            if(walkAmount>0) walkPhase=std::fmod(walkPhase+stepDt*2*cloth_math::pi/1.1,2*cloth_math::pi);
+            const Walk walk=Walk::at(form.rig,float(walkPhase),walkAmount);
+            for(auto& sim:outfit) if(sim) {
+                sim->walkTo(walk);
+                sim->step(stepDt,ui.wind?gust.strength:0,gust.direction);
+            }
             windClock+=stepDt;
             if(outfit[0] && outfit[1]) layerOutfit(*outfit[0],*outfit[1]);
             accumulator-=stepDt;
@@ -174,10 +187,17 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
         if((ui.home || !ui.store) && io.DisplaySize.x>0 && io.DisplaySize.y>0){
             auto size=ui.home ? homeSceneSize(io.DisplaySize.x,io.DisplaySize.y) : sceneSize(io.DisplaySize.x,io.DisplaySize.y);
             auto layer=[&](int slot) -> const Simulation* { return outfit[slot] ? &*outfit[slot] : nullptr; };
+            const Walk shown=Walk::at(form.rig,float(walkPhase),walkAmount);
+            Mesh posed;
+            if(shown.active()) {
+                posed=form.display;
+                for(auto& p:posed.positions) p=shown.pose(p,shown.weight(p));
+            }
+            const Mesh& figure=shown.active()?posed:form.display;
             renderer.draw(scene,std::max(1,int(size[0]*io.DisplayFramebufferScale.x)),
                            std::max(1,int(size[1]*io.DisplayFramebufferScale.y)),
-                           form.display,body.height,layer(ui.slot),layer(1-ui.slot),{ui.yaw,ui.pitch,ui.zoom,false,ui.wireframe},ui.heatmap,
-                           ui.hair ? &form.hair : nullptr);
+                           figure,body.height,layer(ui.slot),layer(1-ui.slot),{ui.yaw,ui.pitch,ui.zoom,false,ui.wireframe},ui.heatmap,
+                           ui.hair && !ui.home ? &form.hair : nullptr);
         }
         drawUi(ui,scene.texture,thumbs);
         ImGui::Render();
