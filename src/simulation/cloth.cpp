@@ -56,43 +56,51 @@ Vec3 Simulation::projectRest(Vec3 p,float gap) const {
 
 // The distance field stays in the rest pose: a point near a walking limb is carried back to the
 // rest limb, resolved there, and the correction is carried forward again.
-Vec3 Simulation::projectCloth(Vec3 p,float gap) const {
+Vec3 Simulation::projectCloth(Vec3 p,float gap,int side) const {
     if(!walk.active()) return projectRest(p,gap);
     auto w=walk.weight(p);
     if(garment->bottom()) w[0]=0; // a hand swinging past the hip must not drag a skirt or trousers
+    if(side<0 && garment->pants()) w[1]*=smoothBetween(.005f,.035f,std::abs(p.x));
     if(w[0]==0 && w[1]==0) return projectRest(p,gap);
-    const Vec3 rest=walk.unpose(p,w);
+    const Vec3 rest=walk.unpose(p,w,side);
     if(garment->bottom() && w[1]>0) {
-        const Vec3 knee=walk.rig->knee[p.x>0];
+        const Vec3 knee=walk.rig->knee[side>=0?side:p.x>0];
         // The posed skin triangles span a curved bend in the rest-space field.
         gap+=.004f*walk.amount*(1.f-smoothBetween(.045f,.105f,std::abs(rest.y-knee.y)));
     }
     const Vec3 fixed=projectRest(rest,gap);
     const Vec3 moved=fixed-rest;
     if(dot(moved,moved)==0) return p;
-    return p+walk.pose(fixed,w)-walk.pose(rest,w);
+    return p+walk.pose(fixed,w,side)-walk.pose(rest,w,side);
 }
 
 // How far the walking skin under a point moved during the last step.
-Vec3 Simulation::bodyMotion(Vec3 p) const {
+Vec3 Simulation::bodyMotion(Vec3 p,int side) const {
     if(!walk.active() && !walkBefore.active()) return {};
     auto w=walk.active()?walk.weight(p):walkBefore.weight(p);
     if(garment->bottom()) w[0]=0;
-    const Vec3 rest=walk.unpose(p,w);
-    return walk.pose(rest,w)-walkBefore.pose(rest,w);
+    if(side<0 && garment->pants()) w[1]*=smoothBetween(.005f,.035f,std::abs(p.x));
+    const Vec3 rest=walk.unpose(p,w,side);
+    return walk.pose(rest,w,side)-walkBefore.pose(rest,w,side);
 }
 
 void Simulation::walkTo(const Walk& next) {
     walkBefore=walk;
     if(!walk.active() && !next.active()) return;
+    if(legSide.size()!=cloth.positions.size()) {
+        legSide.assign(cloth.positions.size(),-1);
+        if(garment->pants()) for(const auto& band:limbBands)
+            for(int j=band.first;j<band.first+band.count;++j) legSide[j]=band.side>0;
+    }
     // Sleeves and trouser legs ride with their limb; the rest of the garment meets it through contact.
     for(const auto& band:limbBands) for(int j=band.first;j<band.first+band.count;++j) {
         if(anchored[j]) continue;
         const Vec3 p=cloth.positions[j];
         auto w=next.active()?next.weight(p):walk.weight(p);
         if(garment->bottom()) w[0]=0;
-        const Vec3 rest=walk.unpose(p,w);
-        const Vec3 delta=next.pose(rest,w)-walk.pose(rest,w);
+        const int side=sideOf(j);
+        const Vec3 rest=walk.unpose(p,w,side);
+        const Vec3 delta=next.pose(rest,w,side)-walk.pose(rest,w,side);
         cloth.positions[j]=p+delta;
         previous[j]=previous[j]+delta;
     }
@@ -349,8 +357,8 @@ void Simulation::step(float dt,float wind,float direction) {
     auto posedPoint=[&](Vec3 point) {
         return legs.apply(point,influenceAt(point.y,LegSwing::influence(point.x,1.f)));
     };
-    auto project=[&](Vec3 point,float gap) {
-        if(legAngle==0 || point.y>=legTop) return projectCloth(point,gap);
+    auto project=[&](Vec3 point,float gap,int side=-1) {
+        if(legAngle==0 || point.y>=legTop) return projectCloth(point,gap,side);
         const Vec3 rest=restPoint(point);
         const Vec3 seated=projectCloth(rest,gap);
         if(seated.x==rest.x && seated.y==rest.y && seated.z==rest.z) return point;
@@ -472,7 +480,8 @@ void Simulation::step(float dt,float wind,float direction) {
                 for(int k=1;k<intervals;++k) {
                     float t=float(k)/intervals;
                     Vec3 sample=p[s.a]*(1-t)+p[s.b]*t;
-                    Vec3 correction=project(sample,surfaceGap)-sample;
+                    const int side=sideOf(s.a)==sideOf(s.b)?sideOf(s.a):-1;
+                    Vec3 correction=project(sample,surfaceGap,side)-sample;
                     float a=anchored[s.a]?0.f:1-t,b=anchored[s.b]?0.f:t;
                     const float distance=length(correction);
                     if(distance<1e-6f) continue;
@@ -485,7 +494,8 @@ void Simulation::step(float dt,float wind,float direction) {
             }
             for(auto f:cloth.triangles) {
                 Vec3 center=(p[f[0]]+p[f[1]]+p[f[2]])*(1.f/3.f);
-                Vec3 correction=project(center,surfaceGap)-center;
+                const int side=sideOf(f[0])==sideOf(f[1]) && sideOf(f[1])==sideOf(f[2])?sideOf(f[0]):-1;
+                Vec3 correction=project(center,surfaceGap,side)-center;
                 int free=3-anchored[f[0]]-anchored[f[1]]-anchored[f[2]];
                 const float distance=length(correction);
                 if(free && distance>1e-6f) {
@@ -512,13 +522,13 @@ void Simulation::step(float dt,float wind,float direction) {
                 }
             }
         }
-        for(int i=0;i<int(p.size());++i) if(!anchored[i]) p[i]=project(p[i],clearance);
+        for(int i=0;i<int(p.size());++i) if(!anchored[i]) p[i]=project(p[i],clearance,sideOf(i));
     }
     elapsed+=dt; rmsSpeed=0; insideCount=0; maxPenetration=0;
     const float slip=std::pow(1.f-fabric->friction,120.f*dt);
     for(int i=0;i<int(p.size());++i) {
         Vec3 v=p[i]-previous[i];
-        Vec3 touch=project(p[i],surfaceGap+.0005f)-p[i];
+        Vec3 touch=project(p[i],surfaceGap+.0005f,sideOf(i))-p[i];
         float gap=length(touch);
         if(gap>1e-5f) {
             // HW4 friction scales contact motion relative to the previous position.
@@ -526,7 +536,7 @@ void Simulation::step(float dt,float wind,float direction) {
             Vec3 n=touch*(1.f/gap);
             // As in XRTailor's obstacle friction, slip is measured against the moving body surface,
             // so a walking limb drags the cloth resting on it.
-            const Vec3 surface=bodyMotion(p[i]);
+            const Vec3 surface=bodyMotion(p[i],sideOf(i));
             const Vec3 relative=v-surface;
             float vn=dot(relative,n);
             previous[i]=p[i]-surface-(relative-n*vn)*slip-n*(std::max(vn,0.f)*.2f);

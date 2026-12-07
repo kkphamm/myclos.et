@@ -35,8 +35,9 @@ struct Walk {
     bool active() const { return rig && amount>0; }
     // Arm and leg influence from where a point sits on the figure, used for skin and cloth alike.
     std::array<float,2> weight(Vec3 p) const;
-    Vec3 pose(Vec3 p,std::array<float,2> weight) const;
-    Vec3 unpose(Vec3 p,std::array<float,2> weight) const; // approximate inverse of pose
+    // side: 0 left, 1 right, -1 from the sign of p.x. Cloth on a trouser leg keeps its leg when it crosses the midline.
+    Vec3 pose(Vec3 p,std::array<float,2> weight,int side=-1) const;
+    Vec3 unpose(Vec3 p,std::array<float,2> weight,int side=-1) const; // approximate inverse of pose
 private:
     struct Rotation {
         float cosine=1, sine=0;
@@ -88,15 +89,17 @@ private:
     std::vector<Vec3> forces;
     std::vector<float> restTriangleArea; // cached for wind pressure
     std::vector<LimbBand> limbBands;
+    std::vector<signed char> legSide; // trouser-leg particles: 0 left, 1 right, -1 elsewhere
+    int sideOf(size_t i) const { return i<legSide.size()?legSide[i]:-1; }
     void draftPanels();
     void draftTrousers();
     void addQuad(int a,int b,int c,int d);
     void extendBand(std::vector<int>& edge,const std::vector<Vec3>& points,int side,Vec3 center);
     void addSleeve(std::vector<int> armhole,int side);
     float supportOffset(Body form,const BodyContact& fitted) const;
-    Vec3 projectCloth(Vec3 p,float clearance) const;
+    Vec3 projectCloth(Vec3 p,float clearance,int side=-1) const;
     Vec3 projectRest(Vec3 p,float clearance) const;
-    Vec3 bodyMotion(Vec3 p) const;
+    Vec3 bodyMotion(Vec3 p,int side=-1) const;
     float shoulderSeat(Vec3 p) const;
     Vec3 teeShoulderAnchor(Vec3 p) const;
     void updateAnchors();

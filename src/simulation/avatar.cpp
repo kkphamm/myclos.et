@@ -457,10 +457,10 @@ std::array<float,2> Walk::weight(Vec3 p) const {
     return {arm,(1-arm)*cloth_math::smoothBetween(rig->crotch+.03f,rig->crotch-.04f,p.y)};
 }
 
-Vec3 Walk::pose(Vec3 p,std::array<float,2> w) const {
+Vec3 Walk::pose(Vec3 p,std::array<float,2> w,int side) const {
     using namespace cloth_math;
     if(!active()) return p;
-    const int s=p.x>0;
+    const int s=side>=0?side:p.x>0;
     if(w[1]>0) {
         const float shin=w[1]*smoothBetween(rig->knee[s].y+kneeBlend,rig->knee[s].y-kneeBlend,p.y);
         p=p+(knee[s].apply(p,rig->knee[s],true)-p)*shin;
@@ -470,10 +470,10 @@ Vec3 Walk::pose(Vec3 p,std::array<float,2> w) const {
     return p;
 }
 
-Vec3 Walk::unpose(Vec3 p,std::array<float,2> w) const {
+Vec3 Walk::unpose(Vec3 p,std::array<float,2> w,int side) const {
     using namespace cloth_math;
     if(!active()) return p;
-    const int s=p.x>0;
+    const int s=side>=0?side:p.x>0;
     if(w[0]>0) p=p+(arm[s].apply(p,rig->shoulder[s],true)-p)*w[0];
     if(w[1]>0) {
         p=p+(leg[s].apply(p,rig->hip[s],true)-p)*w[1];

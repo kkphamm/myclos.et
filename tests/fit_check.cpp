@@ -2,6 +2,7 @@
 #include "simulation/run.hpp"
 #include "ui/ui.hpp"
 #include "simulation/avatar.hpp"
+#include "simulation/cloth_math.hpp"
 #include <iostream>
 #include <limits>
 #include <string>
@@ -391,6 +392,39 @@ void checkDemoKnees() {
     }
 }
 
+// An enlarged body pushes wide trousers' inseam onto the midline, where cloth must not flip between legs.
+void checkEnlargedWalk() {
+    using namespace cloth_math;
+    const Body body{186,106,82,98,47,-5};
+    const Mesh skin=bodyMesh(body,true);
+    const auto contact=fittingContact(skin,true);
+    const auto rig=std::make_shared<const WalkRig>(walkRig(skin,true));
+    int item=-1;
+    for(size_t i=0;i<items.size();++i) if(std::string_view(items[i].name)=="Wide Tapered Pants") {item=int(i); break;}
+    if(item<0) throw std::runtime_error("missing Wide Tapered Pants");
+    Simulation sim(body,item,1,true,contact);
+    bool settled;
+    settle(sim,settled);
+    auto worstStretch=[&]{
+        float worst=0;
+        for(const auto& s:sim.springs) if(s.surface)
+            worst=std::max(worst,length(sim.cloth.positions[s.a]-sim.cloth.positions[s.b])/s.rest);
+        return worst;
+    };
+    const float before=worstStretch();
+    for(int frame=1;frame<=120;++frame) {
+        constexpr float strideSeconds=1.1f, turn=6.2831853f;
+        const float time=frame*stepDt;
+        sim.walkTo(Walk::at(rig,turn*time/strideSeconds,std::min(1.f,2.f*time)));
+        const auto gust=windGust(time,1.3f,.5f*time);
+        sim.step(stepDt,gust.strength,gust.direction);
+        if(frame%10) continue;
+        if(!finiteState(sim)) throw std::runtime_error("nonfinite trousers while walking an enlarged body");
+        if(worstStretch()>before+1.5f)
+            throw std::runtime_error("wide trousers tore while walking an enlarged body: "+std::to_string(worstStretch()));
+    }
+}
+
 bool checkEdits() {
     std::cout<<"model,product,waist_cm,chest_cm,step_after_edit,crossing_pairs,inside_cloth_vertices\n";
     bool passed=true;
@@ -427,7 +461,7 @@ int main(int argc,char** argv) try {
     checkPredicates();
     if(argc==2 && std::string_view(argv[1])=="--outfits") return checkOutfits()?0:1;
     if(argc==2 && std::string_view(argv[1])=="--edits") return checkEdits()?0:1;
-    if(argc==2 && std::string_view(argv[1])=="--walk") { checkWalk(); checkDemoKnees(); return 0; }
+    if(argc==2 && std::string_view(argv[1])=="--walk") { checkWalk(); checkDemoKnees(); checkEnlargedWalk(); return 0; }
     if(argc!=1 && !all) {std::cerr<<"Usage: mycloset_fit_check [--all|--edits|--outfits|--walk]\n"; return 2;}
     std::cout<<"preset,model,product,size,settling,crossing_cloth_faces,crossing_body_faces,crossing_pairs,inside_cloth_vertices\n";
     bool failed=false;
