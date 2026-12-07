@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <limits>
+#include <numeric>
 #include <stdexcept>
 
 namespace closet {
@@ -58,6 +59,7 @@ float Simulation::supportOffset(Body form,const BodyContact& fitted) const {
 }
 
 void Simulation::updateBody(Body b,const BodyContact& fitted) {
+    stopLegSwing();
     const float beforeOffset=supportOffset(body,contact);
     const float lift=supportOffset(b,fitted)-beforeOffset;
     const auto& design=*garment;
@@ -95,6 +97,56 @@ void Simulation::updateBody(Body b,const BodyContact& fitted) {
         previous[i]=previous[i]+(cloth.positions[i]-start);
     }
     updateAnchors();
+}
+
+void Simulation::swingLegs(float degrees,const Mesh& skin) {
+    if(legInfluence.empty()) {
+        const auto& weights=avatarRest(masculine).limbWeights;
+        if(skin.positions.size()<weights.size()) throw std::invalid_argument("Expected the fitted avatar skin");
+        // The display mesh starts with the skin in avatar order, followed by eyes.
+        std::vector<size_t> rows(weights.size());
+        std::iota(rows.begin(),rows.end(),size_t{0});
+        auto y=[&](size_t i){ return skin.positions[i].y; };
+        std::sort(rows.begin(),rows.end(),[&](size_t a,size_t b){ return y(a)<y(b); });
+        legInfluence.resize(cloth.positions.size());
+        for(size_t i=0;i<legInfluence.size();++i) {
+            if(anchored[i]) continue;
+            const Vec3 p=cloth.positions[i];
+            const auto middle=std::lower_bound(rows.begin(),rows.end(),p.y,
+                                               [&](size_t j,float height){ return y(j)<height; });
+            float best=std::numeric_limits<float>::infinity(),weight=0;
+            auto sample=[&](size_t j) {
+                const Vec3 d=skin.positions[j]-p;
+                if(d.y*d.y>=best) return false;
+                const float d2=dot(d,d);
+                if(d2<best) { best=d2; weight=weights[j][1]; }
+                return true;
+            };
+            for(auto it=middle;it!=rows.end();++it) if(!sample(*it)) break;
+            for(auto it=middle;it!=rows.begin();) if(!sample(*--it)) break;
+            legInfluence[i]=LegSwing::influence(p.x,weight);
+        }
+    }
+    moveLegs(degrees);
+}
+
+void Simulation::stopLegSwing() {
+    moveLegs(0);
+    legInfluence.clear();
+}
+
+void Simulation::moveLegs(float degrees) {
+    if(legAngle==degrees) return;
+    const LegSwing before(body,legAngle),after(body,degrees);
+    for(size_t i=0;i<legInfluence.size();++i) {
+        const float weight=legInfluence[i];
+        if(weight==0) continue;
+        Vec3& p=cloth.positions[i];
+        const Vec3 moved=after.apply(before.inverse(p,weight),weight);
+        previous[i]=previous[i]+(moved-p);
+        p=moved;
+    }
+    legAngle=degrees;
 }
 
 void Simulation::computeArmWeights(const Mesh& skin) {
@@ -186,6 +238,34 @@ void Simulation::step(float dt,float wind,float direction) {
         return;
     }
     auto& p=cloth.positions;
+    const LegSwing legs(body,legAngle);
+    const float stature=body.height/170.f,legTop=.89f*stature,legBottom=.77f*stature;
+    // Match the height taper in the packed leg weights, even as cloth slides across the skin.
+    auto influenceAt=[&](float y,float side){ return side*(1.f-smoothBetween(legBottom,legTop,y)); };
+    auto restPoint=[&](Vec3 point) {
+        if(legAngle==0 || point.y>=legTop) return point;
+        const float side=LegSwing::influence(point.x,1.f);
+        float influence=influenceAt(point.y,side);
+        Vec3 rest=legs.inverse(point,influence);
+        for(int i=0;i<3;++i) {
+            const float next=influenceAt(rest.y,side);
+            if(std::abs(next-influence)<.004f) break;
+            influence=next;
+            rest=legs.inverse(point,influence);
+        }
+        return rest;
+    };
+    auto posedPoint=[&](Vec3 point) {
+        return legs.apply(point,influenceAt(point.y,LegSwing::influence(point.x,1.f)));
+    };
+    auto project=[&](Vec3 point,float gap) {
+        if(legAngle==0 || point.y>=legTop) return projectCloth(point,gap);
+        const Vec3 rest=restPoint(point);
+        const Vec3 seated=projectCloth(rest,gap);
+        if(seated.x==rest.x && seated.y==rest.y && seated.z==rest.z) return point;
+        // Transfer only the contact correction, so inverse approximation errors cannot accumulate.
+        return point+(posedPoint(seated)-posedPoint(rest));
+    };
     std::fill(forces.begin(),forces.end(),Vec3{0,-9.81f,0});
     // HW4 Hooke acceleration. Within a garment, particles share the same mass scale.
     const float inverseDensity=1.f/fabric->density;
@@ -201,20 +281,42 @@ void Simulation::step(float dt,float wind,float direction) {
         forces[s.b]=forces[s.b]-acceleration;
     }
     if(wind!=0) {
-        Vec3 flow={std::cos(direction),.12f,std::sin(direction)};
-        for(auto tri:cloth.triangles) {
+        // Quadratic pressure on the flow relative to the moving cloth (air drag), so cloth already
+        // travelling with the wind is pushed less and flapping is damped by the air itself.
+        const Vec3 flow={std::cos(direction),.12f,std::sin(direction)};
+        const float speed=4.f*wind; // m/s of the breeze; relative flow is measured in units of it
+        const float invSpeedDt=1.f/(speed*dt);
+        if(restTriangleArea.size()!=cloth.triangles.size()) {
+            restTriangleArea.resize(cloth.triangles.size());
+            for(size_t t=0;t<cloth.triangles.size();++t) {
+                const auto& tri=cloth.triangles[t];
+                restTriangleArea[t]=std::max(1e-8f,length(cross(restPositions[tri[1]]-restPositions[tri[0]],
+                                                                restPositions[tri[2]]-restPositions[tri[0]])));
+            }
+        }
+        // The body shelters the far side: panels facing away from the wind get a weaker push.
+        Vec3 centre{};
+        for(const Vec3& q:p) centre=centre+q;
+        centre=centre*(1.f/std::max<size_t>(1,p.size()));
+        for(size_t t=0;t<cloth.triangles.size();++t) {
+            const auto& tri=cloth.triangles[t];
             Vec3 normal=cross(p[tri[1]]-p[tri[0]],p[tri[2]]-p[tri[0]]);
             float area=length(normal);
             if(area<1e-9f) continue;
-            float pressure=dot(normal,flow)/area;
+            const Vec3 moved=(p[tri[0]]-previous[tri[0]])+(p[tri[1]]-previous[tri[1]])+(p[tri[2]]-previous[tri[2]]);
+            const Vec3 relative=flow-moved*(invSpeedDt/3.f);
+            float pressure=dot(normal,relative)/area;
+            const Vec3 middle=(p[tri[0]]+p[tri[1]]+p[tri[2]])*(1.f/3.f);
+            const float facing=(middle.x-centre.x)*flow.x+(middle.z-centre.z)*flow.z; // >0 on the lee side
+            const float shelter=facing>0 ? std::max(.35f,1.f-facing*12.f) : 1.f;
             // Lump the triangle pressure across its vertices. Rest-area scaling approximates local mass.
-            float restArea=length(cross(restPositions[tri[1]]-restPositions[tri[0]],restPositions[tri[2]]-restPositions[tri[0]]));
-            Vec3 acceleration=normal*(wind*pressure*std::abs(pressure)*2.f*inverseDensity/std::max(restArea,1e-8f));
+            Vec3 acceleration=normal*(shelter*wind*pressure*std::abs(pressure)*2.f*inverseDensity/restTriangleArea[t]);
             for(int i:tri) forces[i]=forces[i]+acceleration;
         }
     }
     // HW4 damped Verlet. The preset is a fraction of velocity lost per 120 Hz step.
-    const float damping=std::pow(1.f-fabric->damping,120.f*dt);
+    // In wind the air drag above damps flapping, so the cloth keeps more of its own motion.
+    const float damping=std::pow(1.f-fabric->damping*(wind!=0?.55f:1.f),120.f*dt);
     const float dtSquared=dt*dt;
     for(int i=0;i<int(p.size());++i) {
         if(anchored[i]) continue;
@@ -236,7 +338,7 @@ void Simulation::step(float dt,float wind,float direction) {
         seated.y=std::min(seated.y,ceiling);
         seated.z=side*std::min(side*seated.z,depth);
         seated.z=contact.panelDepth(seated,side,clearance+.0015f);
-        p[i]=projectCloth(seated,clearance);
+        p[i]=project(seated,clearance);
     }
     // HW4 Provot (1995) strain limiting. As in Wang et al. (2010), projections
     // handle large strains and bends without making the explicit forces very stiff.
@@ -277,7 +379,7 @@ void Simulation::step(float dt,float wind,float direction) {
                 for(int k=1;k<intervals;++k) {
                     float t=float(k)/intervals;
                     Vec3 sample=p[s.a]*(1-t)+p[s.b]*t;
-                    Vec3 correction=projectCloth(sample,surfaceGap)-sample;
+                    Vec3 correction=project(sample,surfaceGap)-sample;
                     float a=anchored[s.a]?0.f:1-t,b=anchored[s.b]?0.f:t;
                     const float distance=length(correction);
                     if(distance<1e-6f) continue;
@@ -290,7 +392,7 @@ void Simulation::step(float dt,float wind,float direction) {
             }
             for(auto f:cloth.triangles) {
                 Vec3 center=(p[f[0]]+p[f[1]]+p[f[2]])*(1.f/3.f);
-                Vec3 correction=projectCloth(center,surfaceGap)-center;
+                Vec3 correction=project(center,surfaceGap)-center;
                 int free=3-anchored[f[0]]-anchored[f[1]]-anchored[f[2]];
                 const float distance=length(correction);
                 if(free && distance>1e-6f) {
@@ -299,13 +401,13 @@ void Simulation::step(float dt,float wind,float direction) {
                 }
             }
         }
-        for(int i=0;i<int(p.size());++i) if(!anchored[i]) p[i]=projectCloth(p[i],clearance);
+        for(int i=0;i<int(p.size());++i) if(!anchored[i]) p[i]=project(p[i],clearance);
     }
     elapsed+=dt; rmsSpeed=0; insideCount=0; maxPenetration=0;
     const float slip=std::pow(1.f-fabric->friction,120.f*dt);
     for(int i=0;i<int(p.size());++i) {
         Vec3 v=p[i]-previous[i];
-        Vec3 touch=projectCloth(p[i],surfaceGap+.0005f)-p[i];
+        Vec3 touch=project(p[i],surfaceGap+.0005f)-p[i];
         float gap=length(touch);
         if(gap>1e-5f) {
             // HW4 friction scales contact motion relative to the previous position.
@@ -313,7 +415,8 @@ void Simulation::step(float dt,float wind,float direction) {
             Vec3 n=touch*(1.f/gap);
             float vn=dot(v,n);
             previous[i]=p[i]-(v-n*vn)*slip-n*(std::max(vn,0.f)*.2f);
-            float depth=length(contact.project(p[i],0)-p[i]);
+            const Vec3 rest=restPoint(p[i]);
+            float depth=length(contact.project(rest,0)-rest);
             if(depth>1e-5f) { ++insideCount; maxPenetration=std::max(maxPenetration,depth); }
         }
         rmsSpeed+=dot(v,v);

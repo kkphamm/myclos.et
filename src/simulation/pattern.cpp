@@ -3,6 +3,7 @@
 #include "cloth_math.hpp"
 #include <algorithm>
 #include <cstdlib>
+#include <optional>
 #include <set>
 #include <stdexcept>
 #include <string_view>
@@ -19,19 +20,17 @@ constexpr auto centerBackTape=[] {
 }();
 Fabric teeFabric(Fabric catalogFabric) {
     // A process-wide override keeps the pattern, body and cached drapes comparable.
-    static const auto override=[]() -> const Fabric* {
+    static const auto override=[]() -> std::optional<Fabric> {
         const char* value=std::getenv("MYCLOSET_FABRIC_OVERRIDE");
-        if(!value || !*value) return nullptr;
-        static constexpr std::pair<std::string_view,Fabric> names[]={
-            {"CottonJersey",Fabric::CottonJersey}, {"RibKnit",Fabric::RibKnit},
-            {"PolyBlendAiry",Fabric::PolyBlendAiry}, {"Denim",Fabric::Denim},
-            {"StretchWoven",Fabric::StretchWoven}, {"Silky",Fabric::Silky},
-            {"CottonPolyKnit",Fabric::CottonPolyKnit}, {"CrispWoven",Fabric::CrispWoven}
-        };
-        for(const auto& entry:names) if(entry.first==value) return &entry.second;
+        if(!value || !*value) return std::nullopt;
+        for(std::size_t i=0;i<std::size(fabricPresets);++i)
+            if(std::string_view(value)==fabricPresets[i].name)
+                return std::optional{static_cast<Fabric>(i)};
+        if(std::string_view(value)=="PolyBlendAiry") return std::optional{Fabric::PerformanceKnit};
+        if(std::string_view(value)=="CottonPolyKnit") return std::optional{Fabric::AirismCotton};
         throw std::invalid_argument("Unknown MYCLOSET_FABRIC_OVERRIDE preset");
     }();
-    return override?*override:catalogFabric;
+    return override.value_or(catalogFabric);
 }
 bool neckband(int vertex) {
     const int row=vertex/perimeter,col=vertex%halfCols;
@@ -91,7 +90,11 @@ Simulation::Simulation(Body b,int itemIndex,int sizeIndex,bool male,const BodyCo
         const auto& tri=cloth.triangles[i];
         for(int k=0;k<3;++k) {
             const bool diagonal=k==(i%2?2:1); // addQuad emits {a,b,d}, then {b,c,d}.
-            spring(tri[k],tri[(k+1)%3],diagonal?fabric->ksShear:fabric->ksStretch,true,fabric->strainLimit);
+            // The quad sides along its two rings run across the grain.
+            const bool across=k==(i%2?1:0);
+            const float stiffness=diagonal?fabric->ksShear:fabric->ksStretch*(across?fabric->crossStretch:1.f);
+            const float strain=fabric->strainLimit*(across?fabric->crossStrain:1.f);
+            spring(tri[k],tri[(k+1)%3],stiffness,true,strain);
         }
     }
     for(auto s:braces) spring(s.a,s.b,s.stiffness,false,s.strainLimit);
@@ -200,7 +203,7 @@ void Simulation::draftPanels() {
     const float hps=contact.shoulderHeight(stature*.045f,-.025f,stature*.88f,stature*.845f);
     const float offset=supportOffset(body,contact);
     const float neckY=hps-offset;
-    const float sleeveUnderarm=(oversized?.685f:.695f)*stature-offset;
+    const float sleeveUnderarm=(oversized?.691f:.702f)*stature-offset;
     constexpr float innerCap=.009f,outerCap=.024f;
     float shoulderX=0,shoulderY=0;
     if(tee) {
@@ -211,9 +214,11 @@ void Simulation::draftPanels() {
         shoulderX=neckHalf+run*scale;
         shoulderY=neckY+innerCap-fall*scale-outerCap;
     }
-    const bool ribbed=std::string_view(design.productId)=="427391";
-    const bool racerback=std::string_view(design.productId)=="433735";
-    const bool dryTank=std::string_view(design.productId)=="437410";
+    const std::string_view product=design.productId;
+    const bool ribbed=product=="427391";
+    const bool racerback=product=="433735";
+    const bool dryTank=product=="437410";
+    const bool straightCrew=product=="422992" || product=="435193";
     const int outer=(ribbed || dryTank ? 4 : 5)*detail;
     const int inner=(tee?11:8)*detail;
     const float shoulder=neckY/patternHeight;
@@ -271,7 +276,8 @@ void Simulation::draftPanels() {
             float hip=std::clamp((waistHeight-y)/.10f,0.f,1.f);
             float taper=tee ? 1.f+(oversized?.035f:.050f)*std::clamp((bustHeight-y)/(bustHeight-hem),0.f,1.f)
                             : 1.f-(ribbed?.047f:.021f)*waist+(ribbed?.055f:.066f)*hip;
-            if(tee && !oversized) taper=1.f-.050f*waist+.045f*hip;
+            if(tee && !oversized)
+                taper=straightCrew?1.f+.018f*waist:1.f-.050f*waist+.045f*hip;
             if(dryTank) taper=1.f-.070f*waist+.022f*hip;
             if(racerback) taper=1.f+.018f*waist+.103f*hip;
             float radius=.02f*dims.chestFlatCm*taper/ellipse;
@@ -320,7 +326,11 @@ void Simulation::draftPanels() {
             Vec3 rim;
             if(k<=outer) {
                 float t=k/outer;
-                rim={side*(.171f+(shoulderX-.171f)*t),blend(sleeveUnderarm,shoulderY,t),
+                // Let the two halves meet with a common tangent at the underarm.
+                constexpr float underarmArc=.38f;
+                const float taper=std::max(0.f,1.f-t/underarmArc);
+                const float eased=t*(1.f-taper*taper);
+                rim={side*blend(.171f,shoulderX,eased),blend(sleeveUnderarm,shoulderY,eased),
                      front*(.065f*std::sin(t*pi*.75f)+.004f*t)};
             } else if(k<=inner) {
                 float t=(k-outer)/(inner-outer);
@@ -449,15 +459,19 @@ void Simulation::draftPanels() {
         if(r>=slitTop || c+1!=backColumn)
             bendBrace(panelVertex(r,c,c),panelVertex(r,c+2,c));
     }
-    if(tee && fabric->ksBend>=.20f) {
-        // Lecture 25: short chords barely shorten in a broad fold. Use longer bend braces
-        // across the jersey yoke and through the body of a stiffer denim tee.
+    if(tee) {
+        // Long chords resist broad folds that barely shorten a two-edge chord.
+        // The sewn yoke retains some structure even on lighter knits.
         constexpr int span=4*detail;
-        const bool stiff=fabric->ksBend>.20f;
-        const int firstRow=stiff?0:rows-8*detail;
-        for(int r=firstRow;r<=rows;r+=detail) for(int c=0;c<perimeter;c+=detail) {
-            if(r+span<=rows) brace(id(r,c),id(r+span,c),.65f,stiff?.004f:.008f);
-            brace(id(r,c),id(r,c+span),.65f,stiff?.004f:.008f);
+        const float panelBend=std::clamp((fabric->ksBend-.15f)*3.5f,0.f,.68f);
+        for(int r=0;r<=rows;r+=detail) {
+            const float stiffness=r>=rows-8*detail ? std::max(panelBend,.38f) : panelBend;
+            if(stiffness==0.f) continue;
+            const float limit=blend(.023f,.005f,stiffness/.68f);
+            for(int c=0;c<perimeter;c+=detail) {
+                if(r+span<=rows) brace(id(r,c),id(r+span,c),stiffness,limit);
+                brace(id(r,c),id(r,c+span),stiffness,limit);
+            }
         }
     }
 }

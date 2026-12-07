@@ -62,7 +62,7 @@ Tab and Shift-Tab move keyboard focus. Space activates focused buttons. Use arro
 
 ## Verification and replay
 
-Run from the implementation directory. The capture command renders the actual app through a hidden OpenGL window and writes fourteen PNGs to the chosen directory. It replays the body change, orbit, size switch, stretch and wind, the women's closet, the selected skirt, its cached previews, the men's closet and fitting, removing each layer, three tee-and-trouser combinations, and arm lift. The capture and benchmark commands replace their named output files.
+Run from the implementation directory. The capture command renders the actual app through a hidden OpenGL window and writes seventeen PNGs to the chosen directory. It replays the body change, orbit, size switch, stretch and wind, the women's closet, the selected skirt, its cached previews, the men's closet and fitting, removing each layer, three tee-and-trouser combinations, arm lift, and demo mode. `demo-walk-a.png` and `demo-walk-b.png` show opposite ends of the stride, half a second apart. The capture and benchmark commands replace their named output files.
 
 ```sh
 ctest --test-dir build --output-on-failure
@@ -90,6 +90,8 @@ Shoulder gap is the maximum vertical clearance at the garment's supports. Minimu
 The report includes the high-point shoulder to hem tape on the rest pattern and the draped top. Layered settling is measured after both garments and their mutual contact are resolved. The Mermaid waistband height is measured against the body's waist tape level.
 
 ### Fit parameters
+
+The [fabric reference](FABRICS.md) lists the profile for each garment and shows how to capture cloth at rest and under wind.
 
 - Set the tank strap widths and neckline depths, the AIRism hem rise, and the Mermaid flare and gathers in [`draftPanels`](src/simulation/pattern.cpp). The Mermaid skirt stays close through the thigh and flares near the knee.
 - Set sleeve ease and jogger rise, taper, and cuff gathers in [`limb_patterns.cpp`](src/simulation/limb_patterns.cpp).

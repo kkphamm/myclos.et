@@ -35,6 +35,8 @@ struct Simulation {
     void step(float dt, float wind=0, float direction=0);
     void updateBody(Body b);
     void updateBody(Body b, const BodyContact& contact);
+    void swingLegs(float degrees,const Mesh& neutralSkin);
+    void stopLegSwing();
     const FabricPreset& material() const { return *fabric; }
     const std::vector<int>& supports() const { return anchorIndices; }
     struct LimbBand { int first,count,side; Vec3 center; };
@@ -54,7 +56,10 @@ private:
     std::vector<unsigned char> anchored;
     std::vector<float> inverseEdgeCount;
     std::vector<float> armWeight; // Skin arm weight under each cloth vertex, for tops on a posed body.
+    std::vector<float> legInfluence; // Signed skin influence sampled in the neutral leg pose.
+    float legAngle=0;
     std::vector<Vec3> forces;
+    std::vector<float> restTriangleArea; // cached for wind pressure
     std::vector<LimbBand> limbBands;
     void draftPanels();
     void draftTrousers();
@@ -66,6 +71,7 @@ private:
     float shoulderSeat(Vec3 p) const;
     void updateAnchors();
     void computeArmWeights(const Mesh& neutralSkin);
+    void moveLegs(float degrees);
     void selfContact();
     void updateStretch();
 };
