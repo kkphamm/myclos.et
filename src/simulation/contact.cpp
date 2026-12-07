@@ -33,11 +33,11 @@ struct BoundsXZ {
     }
 };
 
-void fitSection(Section& section,std::vector<Vec3>& points) {
+void fitSection(Section& section,std::vector<Vec3>& points,std::vector<Vec3>& hull) {
     if(points.size()<3) return;
     std::sort(points.begin(),points.end(),[](Vec3 a,Vec3 b) {return a.x==b.x?a.z<b.z:a.x<b.x;});
     // A closed panel surrounds both legs and spans small concavities between the breasts.
-    std::vector<Vec3> hull;
+    hull.clear();
     for(int pass:{0,1}) {
         const size_t start=hull.size();
         for(size_t j=0;j<points.size();++j) {
@@ -52,15 +52,20 @@ void fitSection(Section& section,std::vector<Vec3>& points) {
     // The mean of the convex vertices lies inside even a narrow, tilted section.
     for(Vec3 p:hull){section.center.x+=p.x;section.center.z+=p.z;}
     section.center.x/=hull.size(); section.center.z/=hull.size();
-    for(int j=0;j<radialSteps;++j) {
-        Vec3 ray{std::cos(j*tau/radialSteps),0,std::sin(j*tau/radialSteps)};
-        float radius=std::numeric_limits<float>::infinity();
-        for(size_t i=0;i<hull.size();++i) {
-            Vec3 a=sub(hull[i],section.center),edge=sub(hull[(i+1)%hull.size()],hull[i]);
-            float outward=crossXZ(ray,edge);
-            if(outward>0) radius=std::min(radius,crossXZ(a,edge)/outward);
+    static const auto rays=[] {
+        std::array<Vec3,radialSteps> result;
+        for(int j=0;j<radialSteps;++j) result[j]={std::cos(j*tau/radialSteps),0,std::sin(j*tau/radialSteps)};
+        return result;
+    }();
+    section.radii.fill(std::numeric_limits<float>::infinity());
+    hull.push_back(hull.front());
+    for(size_t i=1;i<hull.size();++i) {
+        const Vec3 a=sub(hull[i-1],section.center),edge=sub(hull[i],hull[i-1]);
+        const float intercept=crossXZ(a,edge);
+        for(int j=0;j<radialSteps;++j) {
+            const float outward=crossXZ(rays[j],edge);
+            if(outward>0) section.radii[j]=std::min(section.radii[j],intercept/outward);
         }
-        section.radii[j]=radius;
     }
 }
 
@@ -176,28 +181,30 @@ struct BodyContact::Data {
             }
         }
         rasterizeDistances();
-        for(int i=0;i<ny;++i) fitSection(sections[i],slices[i]);
+        std::vector<Vec3> hull;
+        for(int i=0;i<ny;++i) fitSection(sections[i],slices[i],hull);
         for(float& d:distance) d=std::sqrt(d);
         // Extend distances into the interior and empty space by two chamfer sweeps.
         const int plane=nx*ny;
-        for(int dir:{1,-1}) {
-            int begin=dir>0?0:int(distance.size())-1;
-            for(int z=0;z<nz;++z) for(int y=0;y<ny;++y) for(int x=0;x<nx;++x) {
-                int i=begin+dir*((z*ny+y)*nx+x);
-                float d=distance[i];
-                if(x) d=std::min(d,distance[i-dir]+cell);
-                if(y) d=std::min(d,distance[i-dir*nx]+cell);
-                if(z) d=std::min(d,distance[i-dir*plane]+cell);
-                distance[i]=d;
+        const auto sweep=[&](int dir) {
+            int i=dir>0?0:int(distance.size())-1;
+            for(int z=0;z<nz;++z) for(int y=0;y<ny;++y) {
+                // At a boundary the cell itself plus a positive step cannot reduce its distance.
+                int prevRow=i-(y?dir*nx:0),prevPlane=i-(z?dir*plane:0);
+                float prev=std::numeric_limits<float>::infinity();
+                for(int x=0;x<nx;++x) {
+                    float d=std::fmin(distance[i],distance[prevRow]+cell);
+                    d=std::fmin(d,distance[prevPlane]+cell);
+                    distance[i]=prev=std::fmin(d,prev+cell);
+                    i+=dir; prevRow+=dir; prevPlane+=dir;
+                }
             }
-        }
-        for(int xy=0;xy<plane;++xy) {
-            bool inside=false;
-            for(int i=xy;i<int(distance.size());i+=plane) {
-                inside^=bool(crossings[i]);
-                if(inside) distance[i]=-distance[i];
-            }
-        }
+        };
+        sweep(1);
+        sweep(-1);
+        // Accumulate each Z ray's parity one contiguous plane at a time.
+        for(int i=plane;i<int(crossings.size());++i) crossings[i]^=crossings[i-plane];
+        for(size_t i=0;i<distance.size();++i) if(crossings[i]) distance[i]=-distance[i];
     }
 
     // Exact squared point-to-triangle distance at lattice samples adjacent to the skin. Each
