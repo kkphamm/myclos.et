@@ -139,6 +139,9 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
             }
         }
         if(changed && outfit[0] && outfit[1]) layerOutfit(*outfit[0],*outfit[1]);
+        // A garment draped at rest must not start mid-stride: the walking legs would cut through it.
+        // Restart the walk from standing so it eases in over the fresh drape (and stops at once on reset).
+        if(changed) walkAmount=0;
 
         std::vector<unsigned> thumbs(cards.size());
         int ready=0, missing=-1;

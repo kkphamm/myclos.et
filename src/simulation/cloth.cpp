@@ -51,7 +51,8 @@ Vec3 Simulation::projectRest(Vec3 p,float gap) const {
 // rest limb, resolved there, and the correction is carried forward again.
 Vec3 Simulation::projectCloth(Vec3 p,float gap) const {
     if(!walk.active()) return projectRest(p,gap);
-    const auto w=walk.weight(p);
+    auto w=walk.weight(p);
+    if(garment->bottom()) w[0]=0; // a hand swinging past the hip must not drag a skirt or trousers
     if(w[0]==0 && w[1]==0) return projectRest(p,gap);
     const Vec3 rest=walk.unpose(p,w),fixed=projectRest(rest,gap);
     const Vec3 moved=fixed-rest;
@@ -62,7 +63,8 @@ Vec3 Simulation::projectCloth(Vec3 p,float gap) const {
 // How far the walking skin under a point moved during the last step.
 Vec3 Simulation::bodyMotion(Vec3 p) const {
     if(!walk.active() && !walkBefore.active()) return {};
-    const auto w=walk.active()?walk.weight(p):walkBefore.weight(p);
+    auto w=walk.active()?walk.weight(p):walkBefore.weight(p);
+    if(garment->bottom()) w[0]=0;
     const Vec3 rest=walk.unpose(p,w);
     return walk.pose(rest,w)-walkBefore.pose(rest,w);
 }
@@ -74,7 +76,8 @@ void Simulation::walkTo(const Walk& next) {
     for(const auto& band:limbBands) for(int j=band.first;j<band.first+band.count;++j) {
         if(anchored[j]) continue;
         const Vec3 p=cloth.positions[j];
-        const auto w=next.active()?next.weight(p):walk.weight(p);
+        auto w=next.active()?next.weight(p):walk.weight(p);
+        if(garment->bottom()) w[0]=0;
         const Vec3 rest=walk.unpose(p,w);
         const Vec3 delta=next.pose(rest,w)-walk.pose(rest,w);
         cloth.positions[j]=p+delta;

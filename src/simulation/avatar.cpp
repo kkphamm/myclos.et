@@ -421,7 +421,7 @@ WalkRig walkRig(const Mesh& skin,bool masculine) {
         auto& split=rig.armSplit[b][s];
         if(arm>=1e9f) continue;
         if(arm>torso) {split.at=.5f*(arm+torso); split.width=std::clamp(.5f*(arm-torso),.002f,.01f);}
-        else {split.at=std::abs(rig.shoulder[s].x); split.width=.03f;}
+        else {split.at=std::abs(rig.shoulder[s].x); split.width=.015f;} // narrow, so the side torso stays put under a swinging arm
     }
     return rig;
 }
