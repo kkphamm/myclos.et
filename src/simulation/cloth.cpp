@@ -192,15 +192,26 @@ void Simulation::moveLegs(float degrees) {
 
 void Simulation::computeArmWeights(const Mesh& skin) {
     const auto& weights=avatarRest(masculine).limbWeights;
-    // ponytail: brute-force nearest skin vertex, once per garment; use the contact grid if construction time matters.
+    std::vector<size_t> rows(skin.positions.size());
+    std::iota(rows.begin(),rows.end(),size_t{0});
+    auto y=[&](size_t j){ return skin.positions[j].y; };
+    std::sort(rows.begin(),rows.end(),[&](size_t a,size_t b){ return y(a)<y(b); });
     auto nearest=[&](Vec3 p,bool armOnly) {
         float best=std::numeric_limits<float>::infinity(),weight=0;
-        for(size_t j=0;j<skin.positions.size();++j) {
-            if(armOnly && weights[j][0]==0) continue;
+        size_t closest=0;
+        const auto middle=std::lower_bound(rows.begin(),rows.end(),p.y,
+                                           [&](size_t j,float height){ return y(j)<height; });
+        auto sample=[&](size_t j) {
             const Vec3 d=skin.positions[j]-p;
+            if(d.y*d.y>best) return false;
+            if(armOnly && weights[j][0]==0) return true;
             const float d2=dot(d,d);
-            if(d2<best) {best=d2; weight=weights[j][0];}
-        }
+            // Keep the original skin order when two vertices are equally close.
+            if(d2<best || (d2==best && j<closest)) { best=d2; closest=j; weight=weights[j][0]; }
+            return true;
+        };
+        for(auto it=middle;it!=rows.end();++it) if(!sample(*it)) break;
+        for(auto it=middle;it!=rows.begin();) if(!sample(*--it)) break;
         return weight;
     };
     std::vector<bool> sleeve(cloth.positions.size());

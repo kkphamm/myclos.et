@@ -278,6 +278,16 @@ void checkWalk() {
     };
     const LegSwing pose(Body{},swing);
     const Vec3 left{-.09f,.30f,0},right{.09f,.30f,0};
+    auto rig=std::make_shared<WalkRig>();
+    rig->hip={Vec3{left.x,.85f,0},Vec3{right.x,.85f,0}};
+    rig->knee={Vec3{left.x,.55f,0},Vec3{right.x,.55f,0}};
+    const auto stride=Walk::at(rig,1.5707963f,1.f);
+    const std::array<float,2> legWeight{0,1};
+    for(Vec3 foot:{left,right}) {
+        const Vec3 posed=stride.pose(foot,legWeight);
+        if(foot.x*posed.z>=0 || distance(stride.unpose(posed,legWeight),foot)>roundTripTolerance)
+            throw std::runtime_error("demo stride did not swing and restore the foot");
+    }
     if(pose.apply(left,LegSwing::influence(left.x,1)).z<=.1f ||
        pose.apply(right,LegSwing::influence(right.x,1)).z>=-.1f ||
        LegSwing::influence(0,1)!=0)

@@ -123,8 +123,13 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
             if(matchesPreview(result)) cards[result.item].sim.emplace(std::move(result));
         }
 
+        // Cold reset drapes both garments independently before resolving their shared layer.
+        std::future<Simulation> topDrape;
+        if(reset && ui.worn[0]>=0 && ui.worn[1]>=0 && !cards[ui.worn[0]].sim && !cards[ui.worn[1]].sim)
+            topDrape=std::async(std::launch::async,drape,body,ui.worn[0],ui.garmentSizes[0],masculine,contact);
         bool changed=formChanged || reset;
         for(int slot=0;slot<2;++slot) {
+            if(slot==0 && topDrape.valid()) continue;
             auto& sim=outfit[slot];
             const int item=ui.worn[slot],size=ui.garmentSizes[slot];
             if(item<0) {
@@ -138,6 +143,7 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
                 sim->updateBody(body,contact);
             }
         }
+        if(topDrape.valid()) outfit[0]=topDrape.get();
         if(changed && outfit[0] && outfit[1]) layerOutfit(*outfit[0],*outfit[1]);
         // A garment draped at rest must not start mid-stride: the walking legs would cut through it.
         // Restart the walk from standing so it eases in over the fresh drape (and stops at once on reset).
@@ -175,7 +181,7 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
         const double now=glfwGetTime(),frameTime=std::max(0.,now-previousTime);
         accumulator=std::min(.065,accumulator+frameTime);
         previousTime=now;
-        if(ui.store) accumulator=0;
+        if(ui.store || reset) accumulator=0;
         if(ui.demo) {
             walkTime=capture.clampWalkTime(wasDemo ? walkTime+std::min(.065,frameTime) : 0.);
             windClock+=std::min(.065,frameTime);
@@ -195,7 +201,7 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
             if(walkAmount>0) walkPhase=std::fmod(walkPhase+stepDt*2*cloth_math::pi/1.1,2*cloth_math::pi);
             const Walk walk=Walk::at(form.rig,float(walkPhase),walkAmount);
             for(auto& sim:outfit) if(sim) sim->walkTo(walk);
-            if(ui.demo && outfit[0] && outfit[1]) {
+            if(outfit[0] && outfit[1]) {
                 // The garment solvers only share the immutable fitted field. Join before layering.
                 auto topStep=std::async(std::launch::async,[&]{outfit[0]->step(stepDt,wind,gust.direction);});
                 outfit[1]->step(stepDt,wind,gust.direction);
@@ -206,6 +212,8 @@ void runFittingRoom(GLFWwindow* window,const std::filesystem::path& captures) {
             if(!ui.demo) windClock+=stepDt;
             if(outfit[0] && outfit[1]) layerOutfit(*outfit[0],*outfit[1]);
             accumulator-=stepDt;
+            // Give rendering a turn when catching up costs more than one fixed step's time.
+            if(accumulator>=stepDt && glfwGetTime()-now>=stepDt) break;
         }
 
         ImGui_ImplOpenGL3_NewFrame(); ImGui_ImplGlfw_NewFrame(); ImGui::NewFrame();

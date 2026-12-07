@@ -31,13 +31,18 @@ struct WalkRig {
 struct Walk {
     std::shared_ptr<const WalkRig> rig;
     float amount=0;
-    std::array<float,2> arm{}, leg{}, knee{}; // radians: limbs swing forward, knees bend back
     static Walk at(std::shared_ptr<const WalkRig> rig,float phase,float amount);
     bool active() const { return rig && amount>0; }
     // Arm and leg influence from where a point sits on the figure, used for skin and cloth alike.
     std::array<float,2> weight(Vec3 p) const;
     Vec3 pose(Vec3 p,std::array<float,2> weight) const;
     Vec3 unpose(Vec3 p,std::array<float,2> weight) const; // approximate inverse of pose
+private:
+    struct Rotation {
+        float cosine=1, sine=0;
+        Vec3 apply(Vec3 p,Vec3 pivot,bool inverse=false) const;
+    };
+    std::array<Rotation,2> arm{}, leg{}, knee{};
 };
 struct Simulation {
 #ifndef MYCLOSET_MESH_DETAIL
